@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { classifyError, classifyExecutorDoctorCode, spawnErrorMessage } from '../src/core/error-classification.js';
+import { classifyError } from '../src/core/error-classification.js';
+import { classifyExecutorDoctorCode, spawnErrorMessage } from '../src/core/executor-errors.js';
 import { EXIT_CODES, exitCodeForClass } from '../src/core/exit-codes.js';
 
 describe('error classification', () => {
@@ -89,6 +90,11 @@ describe('error classification', () => {
   it('maps missing partition predicates to bad input', () => {
     expect(classifyError('MISSING_PARTITION_PREDICATE: order_items is partitioned')).toBe('MISSING_PARTITION_PREDICATE');
     expect(exitCodeForClass('MISSING_PARTITION_PREDICATE')).toBe(EXIT_CODES.BAD_INPUT);
+  });
+
+  it('maps a database confinement refusal to access denied', () => {
+    expect(classifyError("DATABASE_CONFINED: datasource 'qa-shop' is confined to schema 'shop'")).toBe('DATABASE_CONFINED');
+    expect(exitCodeForClass('DATABASE_CONFINED')).toBe(EXIT_CODES.ACCESS_DENIED);
   });
 
   it('maps executor doctor failures to machine-readable codes', () => {

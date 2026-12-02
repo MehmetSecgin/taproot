@@ -1,4 +1,4 @@
-import type { DatasourceProfile } from '../../src/types/core.js';
+import type { DatasourceProfile } from '../../src/types/datasource.js';
 
 export function testDatasource(kind: 'grpc' | 'redis', port: number, resolverHints: Record<string, string>): DatasourceProfile {
   return {
@@ -9,6 +9,5 @@ export function testDatasource(kind: 'grpc' | 'redis', port: number, resolverHin
     policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
     resolverHints,
     updatedAt: new Date().toISOString(),
-    confidence: 0.9,
   };
 }
