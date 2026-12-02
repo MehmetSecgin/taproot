@@ -23,6 +23,7 @@ const CONNECTOR_STATUS_TIMEOUT_SECONDS = 3;
 const CONNECTOR_CONNECT_TIMEOUT_SECONDS = 12;
 const CONNECTOR_REUSE_SECONDS = 30;
 const DEFAULT_GRPC_STREAM_MESSAGE_LIMIT = 1000;
+const DEFAULT_REDIS_MAX_ROWS = 200;
 
 function positiveIntFromEnv(name: string, fallback: number): number {
   const raw = Number(process.env[name] ?? '');
@@ -72,6 +73,9 @@ export const RUNTIME_CONSTANTS = {
   grpc: {
     streamMessageLimit: positiveIntFromEnv('TAPROOT_GRPC_STREAM_MESSAGE_LIMIT', DEFAULT_GRPC_STREAM_MESSAGE_LIMIT),
     streamFailureRowLimit: 100,
+  },
+  redis: {
+    maxRows: positiveIntFromEnv('TAPROOT_REDIS_MAX_ROWS', DEFAULT_REDIS_MAX_ROWS),
   },
   defaultPorts: {
     mysql: 3306,

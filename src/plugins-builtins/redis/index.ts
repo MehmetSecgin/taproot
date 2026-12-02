@@ -15,13 +15,13 @@ export const redisPlugin: TapRootPlugin = {
   async execute(request, creds): Promise<QueryResult> {
     const startedAt = nowIso();
     const start = Date.now();
-    const { rows, warnings } = await queryRedis(request, creds);
+    const { rows, warnings, truncated } = await queryRedis(request, creds);
     return {
       datasource: request.datasource.name,
       plugin: 'redis',
       capability: request.capability,
       query: { native: request.query },
-      result: { columns: ['value'], rows },
+      result: { columns: ['value'], rows, truncated },
       timings: {
         startedAt,
         endedAt: nowIso(),

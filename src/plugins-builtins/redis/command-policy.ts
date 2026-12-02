@@ -66,6 +66,8 @@ export const SCAN_COUNT_MAX = 200;
 
 export const KEY_NAME_REPLY_COMMANDS = new Set<string>(['KEYS', 'SCAN', 'RANDOMKEY', 'HKEYS']);
 
+export const CURSOR_COMMANDS = new Set<string>(['SCAN', 'SSCAN', 'HSCAN', 'ZSCAN']);
+
 type CommandTier = 'read' | 'keys' | 'mutate' | 'flush';
 
 export type GateOptions = {

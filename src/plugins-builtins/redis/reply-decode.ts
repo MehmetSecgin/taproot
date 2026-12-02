@@ -32,6 +32,8 @@ export type ProtoDecoding = {
   protoMessage: string;
 };
 
+export type ValueRows = { rows: unknown[][]; warnings: string[]; truncated: boolean };
+
 type ReplyEntry = { kind: 'bytes'; bytes: Buffer } | { kind: 'text'; text: string };
 
 type DecodedByte = { byte: number; consumed: number };
@@ -84,8 +86,8 @@ function splitStdoutLines(stdout: string): string[] {
   return lines;
 }
 
-function splitRedisCliReplies(stdout: string): ReplyEntry[] {
-  return splitStdoutLines(stdout).map((rawLine) => {
+function splitRedisCliReplies(lines: string[]): ReplyEntry[] {
+  return lines.map((rawLine) => {
     const line = rawLine.replace(MULTI_BULK_INDEX_PREFIX, '');
     const bytes = isQuoted(line) ? parseRedisCliQuotedString(line) : null;
     return bytes === null ? { kind: 'text', text: line } : { kind: 'bytes', bytes };
@@ -109,10 +111,10 @@ function decodeProtoMessage(root: ProtobufRoot, messageName: string, bytes: Buff
   });
 }
 
-async function decodeProtoReplies(protoDecoding: ProtoDecoding, stdout: string): Promise<{ rows: unknown[][]; warnings: string[] }> {
+async function decodeProtoReplies(protoDecoding: ProtoDecoding, lines: string[]): Promise<{ rows: unknown[][]; warnings: string[] }> {
   const { protobufRoot } = await loadProtobufRoot(protoDecoding.protoRoot);
   let undecodableCount = 0;
-  const rows = splitRedisCliReplies(stdout).map((entry) => {
+  const rows = splitRedisCliReplies(lines).map((entry) => {
     if (entry.kind === 'text') {
       return [entry.text];
     }
@@ -129,9 +131,18 @@ async function decodeProtoReplies(protoDecoding: ProtoDecoding, stdout: string):
   return { rows, warnings: undecodableCount > 0 ? [PARTIAL_DECODE_WARNING] : [] };
 }
 
-export async function buildValueRows(stdout: string, protoDecoding: ProtoDecoding | undefined): Promise<{ rows: unknown[][]; warnings: string[] }> {
+async function linesToRows(lines: string[], protoDecoding: ProtoDecoding | undefined): Promise<{ rows: unknown[][]; warnings: string[] }> {
   if (protoDecoding === undefined) {
-    return { rows: splitStdoutLines(stdout).map((line) => [line]), warnings: [] };
+    return { rows: lines.map((line) => [line]), warnings: [] };
   }
-  return decodeProtoReplies(protoDecoding, stdout);
+  return decodeProtoReplies(protoDecoding, lines);
+}
+
+export async function buildValueRows(stdout: string, protoDecoding: ProtoDecoding | undefined, maxRows: number): Promise<ValueRows> {
+  const lines = splitStdoutLines(stdout);
+  const { rows, warnings } = await linesToRows(lines.slice(0, maxRows), protoDecoding);
+  if (lines.length <= maxRows) {
+    return { rows, warnings, truncated: false };
+  }
+  return { rows, warnings: [...warnings, `truncated: kept ${maxRows} of ${lines.length} rows. Narrow the pattern or raise TAPROOT_REDIS_MAX_ROWS.`], truncated: true };
 }

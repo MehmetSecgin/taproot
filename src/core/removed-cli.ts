@@ -9,7 +9,7 @@ const REMOVED_OPTIONS: Record<string, string> = {
   '--no-color': HINT_ALWAYS_JSON,
   '--no-animations': HINT_ALWAYS_JSON,
   '--datetime-format': HINT_ALWAYS_JSON,
-  '--full': 'query output is never truncated; drop it',
+  '--full': 'there is no opt-out for output caps (redis rows, grpc streams); drop it',
   '--reason': HINT_DROP,
   '--intent': 'pass the query text with --sql',
   '--timeout-ms': 'use --timeout <ms>',
