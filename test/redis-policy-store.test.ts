@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DatasourceStore } from '../src/store/datasources.js';
-import type { DatasourceProfile } from '../src/types/core.js';
+import type { DatasourceProfile } from '../src/types/datasource.js';
 import { redisPlugin } from '../src/plugins-builtins/redis/index.js';
 import { testDatasource } from './helpers/datasource.js';
 import { runCli } from './helpers/cli.js';
@@ -28,7 +28,7 @@ describe('policy.redisCommands is kept by the datasource store', () => {
     expect(loaded?.policy.redisCommands).toEqual(['GET', 'TTL']);
   });
 
-  it('keeps the allowlist through the CLI so a pinned profile refuses unlisted reads', () => {
+  it('keeps the allowlist through datasource add', () => {
     // arrange
     const { stateRoot } = tempStateRoot();
     const env = { TAPROOT_STATE_ROOT: stateRoot, TAPROOT_MASTER_KEY: 'test-key' };
