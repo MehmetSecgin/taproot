@@ -2,9 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { executeQuery, silentQueryReport } from '../src/core/execute-query.js';
-import type { TapRootPlugin } from '../src/types/core.js';
+import { readSchema } from '../src/core/schema-read.js';
+import type { TapRootPlugin } from '../src/types/plugin.js';
 import { fakePlugin } from './helpers/fake-plugin.js';
-import { contextWith, queryRequest, restoreQueryEnv, setupQueryState } from './helpers/query-state.js';
+import { storeResolver } from './helpers/execute-query-state.js';
+import { contextWith, findDatasource, queryRequest, restoreProcessEnv, setupQueryState } from './helpers/query-state.js';
 
 let stateRoot = '';
 
@@ -13,7 +15,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  restoreQueryEnv();
+  restoreProcessEnv();
 });
 
 function writePolicies(environmentPolicies: Record<string, { denyKinds: string[] }>): void {
@@ -23,10 +25,10 @@ function writePolicies(environmentPolicies: Record<string, { denyKinds: string[]
 function countingPlugin(): { plugin: TapRootPlugin; calls: () => number } {
   const plugin = fakePlugin();
   let calls = 0;
-  for (const key of Object.keys(plugin) as Array<keyof TapRootPlugin>) {
-    const value = plugin[key];
+  const target = plugin as unknown as Record<string, unknown>;
+  for (const [key, value] of Object.entries(target)) {
     if (typeof value === 'function') {
-      (plugin as unknown as Record<string, unknown>)[key] = (...args: unknown[]) => {
+      target[key] = (...args: unknown[]) => {
         calls += 1;
         return (value as (...a: unknown[]) => unknown)(...args);
       };
@@ -43,7 +45,7 @@ describe('environmentPolicies.denyKinds on query', () => {
     const ctx = contextWith(counted.plugin);
 
     // act
-    const outcome = await executeQuery(queryRequest({ env: 'qa' }), { ctx, report: silentQueryReport, signal: undefined, acquireQuerySlot: undefined });
+    const outcome = await executeQuery(queryRequest({ env: 'qa' }), { ctx, report: silentQueryReport, signal: undefined, acquireQuerySlot: undefined, resolveDatasource: storeResolver });
 
     // assert
     expect(outcome.ok).toBe(false);
@@ -59,7 +61,7 @@ describe('environmentPolicies.denyKinds on query', () => {
     const ctx = contextWith(fakePlugin());
 
     // act
-    const outcome = await executeQuery(queryRequest({ env: 'qa' }), { ctx, report: silentQueryReport, signal: undefined, acquireQuerySlot: undefined });
+    const outcome = await executeQuery(queryRequest({ env: 'qa' }), { ctx, report: silentQueryReport, signal: undefined, acquireQuerySlot: undefined, resolveDatasource: storeResolver });
 
     // assert
     expect(outcome.ok).toBe(true);
@@ -71,9 +73,25 @@ describe('environmentPolicies.denyKinds on query', () => {
     const ctx = contextWith(fakePlugin());
 
     // act
-    const outcome = await executeQuery(queryRequest({ env: 'qa' }), { ctx, report: silentQueryReport, signal: undefined, acquireQuerySlot: undefined });
+    const outcome = await executeQuery(queryRequest({ env: 'qa' }), { ctx, report: silentQueryReport, signal: undefined, acquireQuerySlot: undefined, resolveDatasource: storeResolver });
 
     // assert
     expect(outcome.ok).toBe(true);
+  });
+});
+
+describe('environmentPolicies.denyKinds on schema', () => {
+  it('refuses a denied kind before the plugin is asked for the catalog', async () => {
+    // arrange
+    writePolicies({ prod: { denyKinds: ['fake'] } });
+    const counted = countingPlugin();
+    const ctx = contextWith(counted.plugin);
+
+    // act
+    const read = readSchema(ctx, { datasource: findDatasource(ctx, 'qa-fake'), tables: [], acquireQuerySlot: undefined });
+
+    // assert
+    await expect(read).rejects.toThrow(/denyKinds/);
+    expect(counted.calls()).toBe(0);
   });
 });

@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { rpcCall } from '../src/daemon/client.js';
-import { startDaemon } from '../src/daemon/server.js';
+import { startLocalDaemon } from './helpers/daemon.js';
 import { CredentialStore } from '../src/store/credentials.js';
 import { fakePlugin } from './helpers/fake-plugin.js';
-import { tempStateRoot } from './helpers/state-root.js';
+import { tempStateRoot, writeRuntimeConfig } from './helpers/state-root.js';
 
 const previousEnv = {
   TAPROOT_STATE_ROOT: process.env.TAPROOT_STATE_ROOT,
@@ -13,17 +13,13 @@ const previousEnv = {
   NODE_ENV: process.env.NODE_ENV,
 };
 
-function writeRuntimeConfig(stateRoot: string, config: Record<string, unknown>): void {
-  fs.writeFileSync(path.join(stateRoot, 'config', 'deterministic-config.json'), JSON.stringify(config));
-}
-
-afterEach(() => {
-  process.env.TAPROOT_STATE_ROOT = previousEnv.TAPROOT_STATE_ROOT;
-  process.env.TAPROOT_MASTER_KEY = previousEnv.TAPROOT_MASTER_KEY;
-  process.env.NODE_ENV = previousEnv.NODE_ENV;
-});
-
 describe('daemon deterministic resolution', () => {
+  afterEach(() => {
+    process.env.TAPROOT_STATE_ROOT = previousEnv.TAPROOT_STATE_ROOT;
+    process.env.TAPROOT_MASTER_KEY = previousEnv.TAPROOT_MASTER_KEY;
+    process.env.NODE_ENV = previousEnv.NODE_ENV;
+  });
+
   it('returns DETERMINISTIC_REQUIRED in prod when datasource is unresolved', async () => {
     const { stateRoot } = tempStateRoot();
     writeRuntimeConfig(stateRoot, {
@@ -37,7 +33,7 @@ describe('daemon deterministic resolution', () => {
     process.env.TAPROOT_STATE_ROOT = stateRoot;
     process.env.TAPROOT_MASTER_KEY = 'test-master-key';
     const socketPath = path.join(stateRoot, 'run', 'taprootd-test.sock');
-    const daemon = await startDaemon({ stateRoot, socketPath });
+    const daemon = await startLocalDaemon({ stateRoot, socketPath, plugins: [] });
     try {
       const res = await rpcCall({
         socketPath,
@@ -68,7 +64,7 @@ describe('daemon deterministic resolution', () => {
     process.env.TAPROOT_STATE_ROOT = stateRoot;
     process.env.TAPROOT_MASTER_KEY = 'test-master-key';
     const socketPath = path.join(stateRoot, 'run', 'taprootd-test.sock');
-    const daemon = await startDaemon({ stateRoot, socketPath });
+    const daemon = await startLocalDaemon({ stateRoot, socketPath, plugins: [] });
     try {
       const res = await rpcCall({
         socketPath,
@@ -106,18 +102,13 @@ describe('daemon deterministic resolution', () => {
           credentialRef: 'qa:slow',
           policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
           updatedAt: new Date().toISOString(),
-          confidence: 1,
         },
       ]),
     );
-    const creds = new CredentialStore(path.join(configDir, 'credentials.json.enc'));
+    const creds = new CredentialStore(path.join(configDir, 'credentials.json.enc'), true);
     await creds.set('qa:slow', { user: 'reader', password: 'secret' });
     const socketPath = path.join(stateRoot, 'run', 'taprootd-test.sock');
-    const daemon = await startDaemon({
-      stateRoot,
-      socketPath,
-      configurePlugins: (registry) => registry.set('fake', fakePlugin({ holdMs: 100 })),
-    });
+    const daemon = await startLocalDaemon({ stateRoot, socketPath, plugins: [fakePlugin({ holdMs: 100 })] });
     try {
       const res = await rpcCall({
         socketPath,
@@ -127,7 +118,7 @@ describe('daemon deterministic resolution', () => {
           query: 'SELECT 1 AS ok',
           timeoutMs: 25,
         },
-        timeoutMs: 5_000,
+        timeoutMs: 5000,
       });
       expect(res.ok).toBe(false);
       expect(res.error?.code).toBe('QUERY_TIMEOUT');
