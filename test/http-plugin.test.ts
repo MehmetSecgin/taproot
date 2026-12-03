@@ -1,189 +1,239 @@
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { httpPlugin, checkRequestPath } from '../src/plugins-builtins/http/index.js';
-import { TaprootError } from '../src/core/error-classification.js';
-import { DoctorStatus, type DatasourceProfile, type QueryRequest } from '../src/types/core.js';
+import { TaprootError } from '../src/core/taproot-error.js';
+import { checkRequestPath } from '../src/plugins-builtins/http/path.js';
+import { httpPlugin } from '../src/plugins-builtins/http/index.js';
+import type { DatasourceProfile } from '../src/types/datasource.js';
+import { DoctorStatus } from '../src/types/plugin.js';
+import type { QueryRequest, TapRootPlugin } from '../src/types/plugin.js';
 
 const TOKEN_CANARY = 'canary-token-7f3a';
+const PREFIXES = { allowPathPrefixes: '/api/v1' };
+const BODY_LIMIT = '100';
+const BODY_SIZE = 1000;
+const SLOW_MS = 2000;
+const SHORT_TIMEOUT_MS = 100;
 
-let server: http.Server;
-let port: number;
-let hits: string[] = [];
-let lastAuth: string | undefined;
+type Route = (res: http.ServerResponse) => void;
+type State = { hits: string[]; lastAuth: string | undefined; port: number };
 
-beforeAll(async () => {
-  server = http.createServer((req, res) => {
-    hits.push(req.url ?? '');
-    lastAuth = req.headers.authorization;
-    const url = req.url ?? '';
-    if (url.startsWith('/api/v1/redirect')) {
-      res.writeHead(302, { location: '/api/v1/other' });
+const state: State = { hits: [], lastAuth: undefined, port: 0 };
+
+function plain(status: number, body: string): Route {
+  return (res) => {
+    res.writeHead(status, { 'content-type': 'text/plain' });
+    res.end(body);
+  };
+}
+
+const ROUTES = new Map<string, Route>([
+  [
+    '/api/v1/redirect',
+    (res): void => {
+      res.writeHead(302, { location: 'http://other.example/api/v1/other?page=2' });
       res.end();
-      return;
-    }
-    if (url.startsWith('/api/v1/slow')) {
-      setTimeout(() => { res.writeHead(200); res.end('late'); }, 2000);
-      return;
-    }
-    if (url.startsWith('/api/v1/unauthorized')) {
-      res.writeHead(401);
-      res.end('nope');
-      return;
-    }
-    if (url.startsWith('/api/v1/big')) {
-      res.writeHead(200, { 'content-type': 'text/plain' });
-      res.end('x'.repeat(1000));
-      return;
-    }
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, url }));
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
-  port = (server.address() as AddressInfo).port;
+    },
+  ],
+  [
+    '/api/v1/slow',
+    (res): void => {
+      setTimeout(() => {
+        res.writeHead(200);
+        res.end('late');
+      }, SLOW_MS);
+    },
+  ],
+  ['/api/v1/unauthorized', plain(401, 'nope')],
+  ['/api/v1/big', plain(200, 'x'.repeat(BODY_SIZE))],
+]);
+
+const server = http.createServer((incoming, res) => {
+  const raw = incoming.url ?? '';
+  state.hits.push(raw);
+  state.lastAuth = incoming.headers.authorization;
+  const route = ROUTES.get(raw.split('?')[0] ?? '');
+  if (route !== undefined) {
+    route(res);
+    return;
+  }
+  res.writeHead(200, { 'content-type': 'application/json' });
+  res.end(JSON.stringify({ ok: true, url: raw }));
 });
 
-afterAll(async () => {
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-});
-
-beforeEach(() => {
-  hits = [];
-  lastAuth = undefined;
-});
-
-function ds(hints: Record<string, string> = { allowPathPrefixes: '/api/v1' }, allowRead = true): DatasourceProfile {
+function datasource(hints: Record<string, string> = PREFIXES, allowRead = true): DatasourceProfile {
   return {
     name: 'unit-http',
     kind: 'http',
-    connection: { host: '127.0.0.1', port },
+    connection: { host: '127.0.0.1', port: state.port },
     credentialRef: 'unit-http',
     policy: { allowRead, allowMutate: false, allowedCapabilities: ['executeRead'] },
     resolverHints: hints,
     updatedAt: new Date().toISOString(),
-    confidence: 0.9,
   };
 }
 
-function req(query: string, over: Partial<QueryRequest> = {}): QueryRequest {
-  return {
-    datasource: ds(),
-    query,
-    capability: 'executeRead',
-    sessionTimeZone: 'UTC',
-    signal: undefined,
-    ...over,
-  };
+function request(query: string, over: Partial<QueryRequest> = {}): QueryRequest {
+  return { datasource: datasource(), query, capability: 'executeRead', sessionTimeZone: 'UTC', signal: undefined, ...over };
 }
 
-async function errorCode(promise: Promise<unknown>): Promise<string> {
-  try {
-    await promise;
-  } catch (error) {
-    return error instanceof TaprootError ? error.code : `UNTYPED:${(error as Error).message}`;
+function executeOf(): NonNullable<TapRootPlugin['execute']> {
+  const { execute } = httpPlugin;
+  if (execute === undefined) {
+    throw new Error('http plugin has no execute');
   }
-  return 'NO_ERROR';
+  return execute;
+}
+
+function doctorOf(): NonNullable<TapRootPlugin['doctor']> {
+  const { doctor } = httpPlugin;
+  if (doctor === undefined) {
+    throw new Error('http plugin has no doctor');
+  }
+  return doctor;
+}
+
+async function errorOf(
+  query: string,
+  over: Partial<QueryRequest> = {},
+  creds: Record<string, string> = {},
+): Promise<{ code: string; message: string }> {
+  try {
+    await executeOf()(request(query, over), creds);
+  } catch (error) {
+    if (error instanceof TaprootError) {
+      return { code: error.code, message: error.message };
+    }
+    return { code: 'UNTYPED', message: String(error) };
+  }
+  return { code: 'NO_ERROR', message: '' };
 }
 
 describe('http plugin', () => {
-  it('returns status, content type, size and body for an allowed GET, sending the bearer token', async () => {
-    const result = await httpPlugin.execute!(req('GET /api/v1/items?limit=2'), { token: TOKEN_CANARY });
+  beforeAll(async () => {
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', () => {
+        resolve();
+      });
+    });
+    const address = server.address();
+    state.port = typeof address === 'object' && address !== null ? address.port : 0;
+  });
 
-    expect(result.result.columns).toEqual(['status', 'content_type', 'bytes', 'body']);
+  beforeEach(() => {
+    state.hits = [];
+    state.lastAuth = undefined;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => {
+      server.close(() => {
+        resolve();
+      });
+    });
+  });
+
+  it('returns status, content type and body for an allowed GET, sending the bearer token', async () => {
+    const result = await executeOf()(request('GET /api/v1/items?limit=2'), { token: TOKEN_CANARY });
+
+    expect(result.result.columns).toStrictEqual(['status', 'content_type', 'body']);
     expect(result.result.rows[0]?.[0]).toBe(200);
-    expect(String(result.result.rows[0]?.[3])).toContain('/api/v1/items?limit=2');
-    expect(hits).toEqual(['/api/v1/items?limit=2']);
-    expect(lastAuth).toBe(`Bearer ${TOKEN_CANARY}`);
+    expect(String(result.result.rows[0]?.[2])).toContain('/api/v1/items?limit=2');
+    expect(state.hits).toStrictEqual(['/api/v1/items?limit=2']);
+    expect(state.lastAuth).toBe(`Bearer ${TOKEN_CANARY}`);
+  });
+
+  it('accepts a bare path as the query', async () => {
+    const result = await executeOf()(request('/api/v1/items'), {});
+
+    expect(result.query.native).toBe('GET /api/v1/items');
   });
 
   it('allows a path equal to a prefix or below it, and refuses a sibling that only shares the text', () => {
     expect(checkRequestPath('/api/v1', ['/api/v1']).path).toBe('/api/v1');
     expect(checkRequestPath('/api/v1/x', ['/api/v1']).path).toBe('/api/v1/x');
-    expect(() => checkRequestPath('/api/v10', ['/api/v1'])).toThrow(/outside the allowed prefixes/);
+    expect(() => checkRequestPath('/api/v10', ['/api/v1'])).toThrow(/outside the allowed prefixes/u);
   });
 
   it.each([
-    ['/api/v1/../admin'],
-    ['/api/v1/%2e%2e/admin'],
-    ['/api/v1/%252e%252e/admin'],
-    ['//evil.example/api/v1/x'],
-    ['http://other.example/api/v1/x'],
-    ['/api/v1/x#frag'],
-    ['/api/v1/x y'],
+    '/api/v1/../admin',
+    '/api/v1/%2e%2e/admin',
+    '/api/v1/%252e%252e/admin',
+    '//evil.example/api/v1/x',
+    'http://other.example/api/v1/x',
+    '/api/v1/x#frag',
+    '/api/v1/x y',
   ])('refuses %s before any request is made', async (path) => {
-    const code = await errorCode(httpPlugin.execute!(req(`GET ${path}`), {}));
+    const failure = await errorOf(`GET ${path}`);
 
-    expect(code).toBe('BAD_INPUT');
-    expect(hits).toEqual([]);
+    expect(failure.code).toBe('BAD_INPUT');
+    expect(state.hits).toStrictEqual([]);
   });
 
   it('refuses a non-GET verb with no request made', async () => {
-    const code = await errorCode(httpPlugin.execute!(req('POST /api/v1/items'), {}));
+    const failure = await errorOf('POST /api/v1/items');
 
-    expect(code).toBe('BAD_INPUT');
-    expect(hits).toEqual([]);
+    expect(failure.code).toBe('BAD_INPUT');
+    expect(state.hits).toStrictEqual([]);
   });
 
   it('refuses a mutate capability without any I/O', async () => {
-    const code = await errorCode(httpPlugin.execute!(req('GET /api/v1/x', { capability: 'executeMutate' }), {}));
+    const failure = await errorOf('GET /api/v1/x', { capability: 'executeMutate' });
 
-    expect(code).toBe('BAD_INPUT');
-    expect(hits).toEqual([]);
+    expect(failure.code).toBe('BAD_INPUT');
+    expect(state.hits).toStrictEqual([]);
   });
 
-  it('refuses every request when the allowlist is empty, as a misconfigured datasource', async () => {
-    const code = await errorCode(httpPlugin.execute!(req('GET /api/v1/x', { datasource: ds({ allowPathPrefixes: '' }) }), {}));
+  it('refuses every request when the allowlist is empty and names the hint to set', async () => {
+    const failure = await errorOf('GET /api/v1/x', { datasource: datasource({ allowPathPrefixes: '' }) });
 
-    expect(code).toBe('MISCONFIGURED_DATASOURCE');
-    expect(hits).toEqual([]);
+    expect(failure.code).toBe('MISCONFIGURED_DATASOURCE');
+    expect(failure.message).toContain('--hint allowPathPrefixes=/api/v1');
+    expect(state.hits).toStrictEqual([]);
   });
 
-  it('refuses a redirect and does not follow it', async () => {
-    const code = await errorCode(httpPlugin.execute!(req('GET /api/v1/redirect'), {}));
+  it('refuses a redirect without following it and names the Location path and query, not the host', async () => {
+    const failure = await errorOf('GET /api/v1/redirect');
 
-    expect(code).toBe('BAD_INPUT');
-    expect(hits).toEqual(['/api/v1/redirect']);
+    expect(failure.code).toBe('BAD_INPUT');
+    expect(failure.message).toContain('/api/v1/other?page=2');
+    expect(failure.message).not.toContain('other.example');
+    expect(state.hits).toStrictEqual(['/api/v1/redirect']);
   });
 
   it('refuses a body over maxBodyBytes', async () => {
-    const big = req('GET /api/v1/big', { datasource: ds({ allowPathPrefixes: '/api/v1', maxBodyBytes: '100' }) });
+    const failure = await errorOf('GET /api/v1/big', {
+      datasource: datasource({ ...PREFIXES, maxBodyBytes: BODY_LIMIT }),
+    });
 
-    const code = await errorCode(httpPlugin.execute!(big, {}));
-
-    expect(code).toBe('BAD_INPUT');
+    expect(failure.code).toBe('BAD_INPUT');
   });
 
   it('maps a timeout to QUERY_TIMEOUT', async () => {
-    const code = await errorCode(httpPlugin.execute!(req('GET /api/v1/slow', { timeoutMs: 100 }), {}));
+    const failure = await errorOf('GET /api/v1/slow', { timeoutMs: SHORT_TIMEOUT_MS });
 
-    expect(code).toBe('QUERY_TIMEOUT');
+    expect(failure.code).toBe('QUERY_TIMEOUT');
   });
 
   it('maps 401 to AUTH_EXPIRED and keeps the token out of the message', async () => {
-    let message = '';
-    try {
-      await httpPlugin.execute!(req('GET /api/v1/unauthorized'), { token: TOKEN_CANARY });
-    } catch (error) {
-      message = (error as Error).message;
-    }
+    const failure = await errorOf('GET /api/v1/unauthorized', {}, { token: TOKEN_CANARY });
 
-    expect(message).toMatch(/^AUTH_EXPIRED:/);
-    expect(message).not.toContain(TOKEN_CANARY);
+    expect(failure.code).toBe('AUTH_EXPIRED');
+    expect(failure.message).not.toContain(TOKEN_CANARY);
   });
 
   it('refuses reads on a datasource whose policy disallows them', async () => {
-    const code = await errorCode(httpPlugin.execute!(req('GET /api/v1/x', { datasource: ds(undefined, false) }), {}));
+    const failure = await errorOf('GET /api/v1/x', { datasource: datasource(PREFIXES, false) });
 
-    expect(code).toBe('ACCESS_DENIED');
-    expect(hits).toEqual([]);
+    expect(failure.code).toBe('ACCESS_DENIED');
+    expect(state.hits).toStrictEqual([]);
   });
 
   it('doctor reports config only and sends no request', async () => {
-    const ok = await httpPlugin.doctor!({ datasource: ds(), credentials: {} });
-    const bad = await httpPlugin.doctor!({ datasource: ds({ allowPathPrefixes: '' }), credentials: {} });
+    const ok = await doctorOf()({ datasource: datasource(), credentials: {} });
+    const bad = await doctorOf()({ datasource: datasource({ allowPathPrefixes: '' }), credentials: {} });
 
     expect(ok[0]?.status).toBe(DoctorStatus.Ok);
     expect(bad[0]?.status).toBe(DoctorStatus.Fail);
-    expect(hits).toEqual([]);
+    expect(state.hits).toStrictEqual([]);
   });
 });
