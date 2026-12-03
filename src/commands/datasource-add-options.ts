@@ -27,9 +27,14 @@ export type DatasourceAddOptions = {
   allowRead: boolean;
   allowMutate: boolean;
   strictKeyspace: boolean;
+  redisCommands?: string;
   requireDatabase: boolean;
   probe: boolean;
 };
+
+function redisCommandsFrom(list: string | undefined): string[] {
+  return (list ?? '').split(',').map((verb) => verb.trim().toUpperCase()).filter((verb) => verb !== '');
+}
 
 function connectorCredentialRefHints(values: string[]): Record<string, string> {
   const refs = Object.entries(parseKeyValuePairs('--connector-ref', values));
@@ -63,6 +68,7 @@ function profileFromAddOptions(ctx: AppContext, opts: DatasourceAddOptions, cred
       allowedCapabilities,
       ...(opts.requireDatabase ? { requireDatabase: true } : {}),
       ...(opts.strictKeyspace ? { strictKeyspace: true } : {}),
+      ...(emptyToUndefined(opts.redisCommands) === undefined ? {} : { redisCommands: redisCommandsFrom(opts.redisCommands) }),
     },
     resolverHints: {
       ...connectorCredentialRefHints(opts.connectorRef),

@@ -10,6 +10,7 @@ const DatasourcePolicySchema = z.object({
   allowedCapabilities: z.array(StoredCapabilitySchema).default(['executeRead']),
   requireDatabase: z.boolean().optional(),
   strictKeyspace: z.boolean().optional(),
+  redisCommands: z.array(z.string()).optional(),
 });
 
 const DatasourceProfileSchema = z.object({

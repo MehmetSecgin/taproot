@@ -40,6 +40,7 @@ export function datasourceAddCommand(datasourceGroup: Command, createContext: ()
     .option('--allow-mutate', 'allow mutate', false)
     .option('--strict-keyspace', 'redis: refuse KEYS unless --allow-keys, and require SCAN to carry COUNT (max 200)', false)
     .option('--require-database', 'redis: refuse queries when --database is unset instead of falling back to database 0', false)
+    .option('--redis-commands <list>', 'redis: comma-separated verbs this datasource may run, e.g. GET,TTL,SCAN (policy.redisCommands)')
     .option('--probe', 'after save, run plugin doctor() against the new profile; the profile stays saved on failure', false)
     .action(async (opts: DatasourceAddOptions) => {
       await addDatasource(createContext(), opts);

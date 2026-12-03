@@ -25,6 +25,7 @@ export type DatasourcePolicy = {
   allowedCapabilities: Capability[];
   requireDatabase?: boolean;
   strictKeyspace?: boolean;
+  redisCommands?: string[];
 };
 
 export type DatasourceProfile = {

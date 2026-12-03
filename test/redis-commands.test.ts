@@ -3,10 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SCAN_COUNT_MAX } from '../src/plugins-builtins/redis/command-policy.js';
-import { redisPlugin } from '../src/plugins-builtins/redis/index.js';
 import type { DatasourceProfile } from '../src/types/datasource.js';
 import type { QueryRequest } from '../src/types/plugin.js';
 import { testDatasource } from './helpers/datasource.js';
+import { executeRedis } from './helpers/redis-execute.js';
 import { stubRedisCli } from './helpers/redis-cli-stub.js';
 
 function replyWith(rawReply: string, quotedReply: string): void {
@@ -29,12 +29,10 @@ function read(datasource: DatasourceProfile, query: string, pluginParams?: Query
   return { datasource, query, capability: 'executeRead', timeoutMs: 5000, sessionTimeZone: '+00:00', signal: undefined, pluginParams };
 }
 
-async function executeRedis(request: QueryRequest, credentials: Record<string, string>): ReturnType<NonNullable<typeof redisPlugin.execute>> {
-  const { execute } = redisPlugin;
-  if (execute === undefined) {
-    throw new Error('redis plugin has no execute');
-  }
-  return execute.call(redisPlugin, request, credentials);
+function pinned(redisCommands: string[]): DatasourceProfile {
+  const datasource = testDatasource('redis', 6379, {});
+  datasource.policy.redisCommands = redisCommands;
+  return datasource;
 }
 
 function strict(): DatasourceProfile {
@@ -169,5 +167,53 @@ describe('redis commands', () => {
 
     // assert
     expect(result.result.rows).toStrictEqual([['0']]);
+  });
+
+  it('runs a read command that is in policy.redisCommands', async () => {
+    // arrange
+    replyWith('v\n', '"v"\n');
+    const datasource = pinned(['GET', 'TTL']);
+
+    // act
+    const result = await executeRedis(read(datasource, 'GET user:1'), {});
+
+    // assert
+    expect(result.result.rows).toStrictEqual([['v']]);
+  });
+
+  it('refuses a read command that is not in policy.redisCommands', async () => {
+    // arrange
+    replyWith('v\n', '"v"\n');
+    const datasource = pinned(['GET', 'TTL']);
+
+    // act
+    const run = executeRedis(read(datasource, 'HGETALL user:1'), {});
+
+    // assert
+    await expect(run).rejects.toThrow(/not in policy\.redisCommands/u);
+  });
+
+  it('refuses KEYS when policy.redisCommands omits it, even with --allow-keys', async () => {
+    // arrange
+    replyWith('user:1\n', '1) "user:1"\n');
+    const datasource = pinned(['GET', 'SCAN']);
+
+    // act
+    const run = executeRedis(read(datasource, 'KEYS *', { allowKeys: true }), {});
+
+    // assert
+    await expect(run).rejects.toThrow(/not in policy\.redisCommands/u);
+  });
+
+  it('refuses a mutate command even when policy.redisCommands lists it', async () => {
+    // arrange
+    replyWith('OK\n', 'OK\n');
+    const datasource = pinned(['GET', 'SET']);
+
+    // act
+    const run = executeRedis(read(datasource, 'SET user:1 v'), {});
+
+    // assert
+    await expect(run).rejects.toThrow(/--allow-mutate|executeRead/u);
   });
 });

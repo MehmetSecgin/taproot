@@ -16,6 +16,7 @@ export function gateOptionsFor(request: QueryRequest): GateOptions {
     allowFlush: Boolean(pluginParams.allowFlush),
     allowKeys: Boolean(pluginParams.allowKeys),
     strictKeyspace: policy.strictKeyspace === true,
+    redisCommands: policy.redisCommands?.map((command) => command.toUpperCase()),
   };
 }
 

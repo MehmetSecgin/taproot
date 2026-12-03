@@ -77,6 +77,7 @@ export type GateOptions = {
   allowFlush: boolean;
   allowKeys: boolean;
   strictKeyspace: boolean;
+  redisCommands?: string[];
 };
 
 type AllowedCommand = {
@@ -166,6 +167,12 @@ function requireKnownCommand(tokens: string[]): AllowedCommand {
   return { verb, tier };
 }
 
+function assertInPolicyCommands(verb: string, options: GateOptions): void {
+  if (options.redisCommands !== undefined && !options.redisCommands.includes(verb)) {
+    throw new Error(`redis command '${verb}' is not in policy.redisCommands for this datasource; allowed: ${options.redisCommands.join(', ')}.`);
+  }
+}
+
 function assertKeysAllowed(verb: string, options: GateOptions): void {
   if (options.strictKeyspace && !options.allowKeys) {
     throw new Error(`redis ${verb} is O(N) and blocks the whole instance; use SCAN <cursor> MATCH <pattern> COUNT <n>, or re-run with --allow-keys.`);
@@ -174,15 +181,15 @@ function assertKeysAllowed(verb: string, options: GateOptions): void {
 
 export function assertCommandAllowed(tokens: string[], options: GateOptions): AllowedCommand {
   const command = requireKnownCommand(tokens);
-  const { verb, tier } = command;
-  if (tier === 'keys') {
-    assertKeysAllowed(verb, options);
-    return { verb, tier: 'read' };
+  assertInPolicyCommands(command.verb, options);
+  if (command.tier === 'keys') {
+    assertKeysAllowed(command.verb, options);
+    return { verb: command.verb, tier: 'read' };
   }
-  if (tier === 'read') {
-    assertReadAllowed(verb, tokens, options);
+  if (command.tier === 'read') {
+    assertReadAllowed(command.verb, tokens, options);
     return command;
   }
-  assertMutateAllowed(verb, tier, options);
+  assertMutateAllowed(command.verb, command.tier, options);
   return command;
 }
