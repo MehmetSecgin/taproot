@@ -7,3 +7,4 @@ export type { DaemonMethod } from '../daemon/methods/types.js';
 export type { MutualTlsFiles } from '../daemon/transport.js';
 export type { QueryExecutionRequest } from '../core/query-types.js';
 export { DATASOURCE_COLUMNS, type DatasourceColumn } from '../core/datasource-list.js';
+export type { RpcRequest, RpcResponse } from '../daemon/types.js';
