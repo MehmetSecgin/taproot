@@ -1,6 +1,6 @@
 import { defineConfig } from 'tsup';
 
-const PLUGINS = ['mysql', 'redis', 'grpc', 'teleport', 'teleport-mysql', 'kubectl-portforward'];
+const PLUGINS = ['mysql', 'redis', 'rabbitmq', 'grpc', 'teleport', 'teleport-mysql', 'kubectl-portforward'];
 
 export default defineConfig({
   entry: {

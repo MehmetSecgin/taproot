@@ -34,6 +34,10 @@
       "types": "./dist/plugins/redis.d.ts",
       "import": "./dist/plugins/redis.js"
     },
+    "./plugins/rabbitmq": {
+      "types": "./dist/plugins/rabbitmq.d.ts",
+      "import": "./dist/plugins/rabbitmq.js"
+    },
     "./plugins/grpc": {
       "types": "./dist/plugins/grpc.d.ts",
       "import": "./dist/plugins/grpc.js"

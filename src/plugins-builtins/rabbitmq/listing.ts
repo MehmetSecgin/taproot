@@ -11,7 +11,7 @@ import type { Verb } from './verb.js';
 const QUEUE_COLUMNS = ['name', 'messages', 'messages_ready', 'messages_unacknowledged', 'consumers', 'state'];
 const BINDING_COLUMNS = ['exchange', 'routing_key', 'arguments_present'];
 
-export type Listing = { columns: string[]; rows: unknown[][]; truncated: boolean };
+export type Listing = { columns: string[]; rows: unknown[][]; total: number };
 
 function queueRow(queue: unknown): unknown[] {
   return QUEUE_COLUMNS.map((column) => propertyOf(queue, column) ?? null);
@@ -27,7 +27,7 @@ function bindingRow(binding: unknown): unknown[] {
 }
 
 function cap(columns: string[], rows: unknown[][]): Listing {
-  return { columns, rows: rows.slice(0, RABBITMQ_MAX_ROWS), truncated: rows.length > RABBITMQ_MAX_ROWS };
+  return { columns, rows: rows.slice(0, RABBITMQ_MAX_ROWS), total: rows.length };
 }
 
 function queuePath(vhost: string, name: string): string {
@@ -64,7 +64,7 @@ export async function runVerb(context: RequestContext, vhost: string, parsed: Ve
   }
   if (parsed.verb === 'queue') {
     const queue = await getQueueReply(context, queuePath(vhost, parsed.name), parsed.name);
-    return cap(QUEUE_COLUMNS, [queueRow(queue)]);
+    return cap(QUEUE_COLUMNS.slice(1), [queueRow(queue).slice(1)]);
   }
   const bindings = asList(await getQueueReply(context, `${queuePath(vhost, parsed.name)}/bindings`, parsed.name));
   return cap(BINDING_COLUMNS, bindings.map((binding) => bindingRow(binding)));

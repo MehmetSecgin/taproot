@@ -174,7 +174,8 @@ describe('rabbitmq plugin', () => {
   it('returns one queue depth row, encoding the name in the path', async () => {
     const result = await run('queue orders.created');
 
-    expect(result.result.rows).toStrictEqual([['orders.created', 5, 3, 2, 1, 'running']]);
+    expect(result.result.columns).toStrictEqual(QUEUE_COLUMNS.slice(1));
+    expect(result.result.rows).toStrictEqual([[5, 3, 2, 1, 'running']]);
     expect(state.hits).toStrictEqual(['/api/queues/%2F/orders.created']);
   });
 
@@ -262,7 +263,9 @@ describe('rabbitmq plugin', () => {
     const result = await run('queues', { datasource: datasource(true, { vhost: 'many' }) });
 
     expect(result.result.rows).toHaveLength(RABBITMQ_MAX_ROWS);
-    expect(result.warnings).toStrictEqual(['truncated']);
+    expect(result.result.truncated).toBe(true);
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toMatch(/kept 200 of \d+ rows.*MATCH/u);
   });
 
   it('matches globs by whole name only', () => {
