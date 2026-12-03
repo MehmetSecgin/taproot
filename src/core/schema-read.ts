@@ -1,5 +1,6 @@
 import type { AppContext } from './app.js';
 import { TaprootError, badInput, connectivity } from './taproot-error.js';
+import { deniedKindCheck } from './env-policy.js';
 import { suggestNames } from './name-match.js';
 import { describeResolutionFailure } from './datasource-resolution-failure.js';
 import { ensureDatasourceCatalog } from './schema-refresh.js';
@@ -95,6 +96,10 @@ async function refreshedCatalogOrCached({ ctx, datasource, acquireQuerySlot, cac
 
 export async function readSchema(ctx: AppContext, input: SchemaReadInput): Promise<SchemaReadResult> {
   const { datasource, tables, acquireQuerySlot } = input;
+  const denied = deniedKindCheck(ctx, datasource);
+  if (denied) {
+    throw badInput(denied.detail);
+  }
   const cached = await cachedSchemaCatalog(ctx, datasource, acquireQuerySlot);
   if (tables.length === 0) {
     return { tables: Object.keys(cached.tables) };

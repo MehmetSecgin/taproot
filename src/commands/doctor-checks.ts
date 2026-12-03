@@ -1,6 +1,7 @@
 import type { AppContext } from '../core/app.js';
 import { runDatasourceConnectors } from '../core/connector-runner.js';
 import { classifyError } from '../core/error-classification.js';
+import { deniedKindCheck } from '../core/env-policy.js';
 import { exitCodeForClass } from '../core/exit-codes.js';
 import { printSuccess } from '../core/output.js';
 import type { DatasourceProfile } from '../types/datasource.js';
@@ -22,6 +23,10 @@ export function summarizeChecks(checks: DoctorCheck[]): { ok: number; warn: numb
 
 export async function runDoctorChecks(ctx: AppContext, target: DoctorTarget, connect: boolean): Promise<DoctorCheck[]> {
   const { datasource, plugin } = target;
+  const denied = deniedKindCheck(ctx, datasource);
+  if (denied) {
+    return [denied];
+  }
   const credentials = await ctx.credentialStore.get(datasource.credentialRef);
   const connectorInput = { datasource, credentialStore: ctx.credentialStore, pluginRegistry: ctx.pluginRegistry };
   const checks = connect ? await runDatasourceConnectors({ ...connectorInput, mode: 'connect' }) : [];

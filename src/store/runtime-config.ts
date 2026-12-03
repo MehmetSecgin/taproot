@@ -8,6 +8,7 @@ export type EnvironmentPolicy = {
   allowDiscoveryByDefault: boolean;
   preferredAccessMethods: string[];
   targetPreference: string[];
+  denyKinds: string[];
 };
 
 type RuntimeConfig = {
@@ -27,6 +28,7 @@ const DEFAULT_ENVIRONMENT_POLICY: EnvironmentPolicy = {
   allowDiscoveryByDefault: false,
   preferredAccessMethods: [],
   targetPreference: [],
+  denyKinds: [],
 };
 
 function normalizeKey(value?: string): string {

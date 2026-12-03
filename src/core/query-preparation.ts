@@ -1,9 +1,10 @@
 import { badInput } from './taproot-error.js';
+import { deniedKindCheck } from './env-policy.js';
 import type { QueryDeps, QueryExecutionRequest } from './query-types.js';
 import { parseJsonExtractSpecs } from './json-extract.js';
 import type { JsonExtractSpec } from './json-extract.js';
 import { parseKeyValuePairs } from './key-value.js';
-import { attempt } from './query-failure.js';
+import { attempt, failureOutcome } from './query-failure.js';
 import type { Attempt } from './query-failure.js';
 import type { DatasourceProfile } from '../types/datasource.js';
 
@@ -46,8 +47,17 @@ async function resolveDatasourceTimed(request: QueryExecutionRequest, deps: Quer
   return { datasource: resolved.datasource, resolutionSource: resolved.source, warnings: [...resolved.warnings], resolveMs };
 }
 
-export async function prepareQuery(request: QueryExecutionRequest, deps: QueryDeps): Promise<Attempt<PreparedQuery>> {
+async function resolveAllowedDatasource(request: QueryExecutionRequest, deps: QueryDeps): Promise<Attempt<ResolvedDatasourceStep>> {
   const resolution = await attempt(async () => resolveDatasourceTimed(request, deps));
+  if ('failed' in resolution) {
+    return resolution;
+  }
+  const denied = deniedKindCheck(deps.ctx, resolution.value.datasource);
+  return denied ? { failed: failureOutcome(new Error(denied.detail), {}) } : resolution;
+}
+
+export async function prepareQuery(request: QueryExecutionRequest, deps: QueryDeps): Promise<Attempt<PreparedQuery>> {
+  const resolution = await resolveAllowedDatasource(request, deps);
   if ('failed' in resolution) {
     return resolution;
   }

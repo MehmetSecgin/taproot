@@ -5,6 +5,7 @@ import { DoctorStatus } from '../types/plugin.js';
 import type { DoctorCheck } from '../types/plugin.js';
 import { isDoctorCapable } from './doctor-plugin.js';
 import type { DoctorCapablePlugin } from './doctor-plugin.js';
+import { deniedKindCheck } from '../core/env-policy.js';
 import { errorText } from '../core/error-text.js';
 
 function probeFailed(name: string, detail: string): Error {
@@ -18,23 +19,28 @@ function describeFailedChecks(checks: DoctorCheck[]): string | undefined {
   return failures.length > 0 ? failures.map((check) => `${check.check}: ${check.detail}`).join(' | ') : undefined;
 }
 
+function assertNoFailedChecks(name: string, checks: DoctorCheck[]): void {
+  const failures = describeFailedChecks(checks);
+  if (failures !== undefined) {
+    throw probeFailed(name, failures);
+  }
+}
+
 async function runProbeChecks(ctx: AppContext, saved: DatasourceProfile, plugin: DoctorCapablePlugin): Promise<DoctorCheck[]> {
+  const denied = deniedKindCheck(ctx, saved);
+  if (denied) {
+    throw probeFailed(saved.name, denied.detail);
+  }
   const connectorChecks = await runDatasourceConnectors({
     datasource: saved,
     credentialStore: ctx.credentialStore,
     pluginRegistry: ctx.pluginRegistry,
     mode: 'connect',
   });
-  const connectorFailures = describeFailedChecks(connectorChecks);
-  if (connectorFailures !== undefined) {
-    throw probeFailed(saved.name, connectorFailures);
-  }
+  assertNoFailedChecks(saved.name, connectorChecks);
   const credentials = await ctx.credentialStore.get(saved.credentialRef);
   const pluginChecks = await plugin.doctor({ datasource: saved, credentials });
-  const pluginFailures = describeFailedChecks(pluginChecks);
-  if (pluginFailures !== undefined) {
-    throw probeFailed(saved.name, pluginFailures);
-  }
+  assertNoFailedChecks(saved.name, pluginChecks);
   return [...connectorChecks, ...pluginChecks];
 }
 
