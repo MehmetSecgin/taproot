@@ -141,6 +141,14 @@
     },
     {
       "files": [
+        "test/kafka-plugin.test.ts"
+      ],
+      "rules": {
+        "vitest/prefer-import-in-mock": "off"
+      }
+    },
+    {
+      "files": [
         "**/*.mjs"
       ],
       "rules": {

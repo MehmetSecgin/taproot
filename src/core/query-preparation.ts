@@ -29,7 +29,7 @@ function parseQueryInputs(request: QueryExecutionRequest, query: string): Parsed
   const params = parseKeyValuePairs('--param', request.params ?? []);
   const jsonExtractSpecs = parseJsonExtractSpecs(request.jsonExtract);
   if (query === '') {
-    throw new Error('No query resolved. Provide --sql (or --query for Redis and gRPC).');
+    throw new Error('No query resolved. Provide --sql (or --query for Redis, gRPC and Kafka).');
   }
   if (request.maxRows !== undefined && !isWholeNumberOfOneOrMore(request.maxRows)) {
     throw badInput(`maxRows must be a whole number of 1 or more, got ${JSON.stringify(request.maxRows)}.`);
