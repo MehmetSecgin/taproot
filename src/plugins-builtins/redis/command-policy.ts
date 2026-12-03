@@ -181,16 +181,15 @@ function assertKeysAllowed(verb: string, options: GateOptions): void {
 
 export function assertCommandAllowed(tokens: string[], options: GateOptions): AllowedCommand {
   const command = requireKnownCommand(tokens);
-  const { verb, tier } = command;
-  assertInPolicyCommands(verb, options);
-  if (tier === 'keys') {
-    assertKeysAllowed(verb, options);
-    return { verb, tier: 'read' };
+  assertInPolicyCommands(command.verb, options);
+  if (command.tier === 'keys') {
+    assertKeysAllowed(command.verb, options);
+    return { verb: command.verb, tier: 'read' };
   }
-  if (tier === 'read') {
-    assertReadAllowed(verb, tokens, options);
+  if (command.tier === 'read') {
+    assertReadAllowed(command.verb, tokens, options);
     return command;
   }
-  assertMutateAllowed(verb, tier, options);
+  assertMutateAllowed(command.verb, command.tier, options);
   return command;
 }

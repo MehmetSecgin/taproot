@@ -2,10 +2,11 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DatasourceStore } from '../src/store/datasources.js';
 import type { DatasourceProfile } from '../src/types/datasource.js';
-import { redisPlugin } from '../src/plugins-builtins/redis/index.js';
 import { testDatasource } from './helpers/datasource.js';
+import { parseJson } from './helpers/parse-json.js';
 import { runCli } from './helpers/cli.js';
 import { tempStateRoot } from './helpers/state-root.js';
+import { executeRedis } from './helpers/redis-execute.js';
 import { stubRedisCli } from './helpers/redis-cli-stub.js';
 
 function profileWith(redisCommands: string[]): DatasourceProfile {
@@ -25,7 +26,7 @@ describe('policy.redisCommands is kept by the datasource store', () => {
     const loaded = new DatasourceStore(file).get('unit-redis');
 
     // assert
-    expect(loaded?.policy.redisCommands).toEqual(['GET', 'TTL']);
+    expect(loaded?.policy.redisCommands).toStrictEqual(['GET', 'TTL']);
   });
 
   it('keeps the allowlist through datasource add', () => {
@@ -35,10 +36,10 @@ describe('policy.redisCommands is kept by the datasource store', () => {
     runCli(['datasource', 'add', '--name', 'qa-pinned', '--kind', 'redis', '--env', 'qa', '--service', 'pinned', '--host', '127.0.0.1', '--port', '6379', '--redis-commands', 'get,ttl'], env);
 
     // act
-    const shown = JSON.parse(runCli(['datasource', 'show', 'qa-pinned'], env).stdout).data;
+    const shown = parseJson(runCli(['datasource', 'show', 'qa-pinned'], env).stdout);
 
     // assert
-    expect(shown.policy.redisCommands).toEqual(['GET', 'TTL']);
+    expect(shown).toMatchObject({ data: { policy: { redisCommands: ['GET', 'TTL'] } } });
   });
 
   it('names the allowed verbs when refusing an unlisted read', async () => {
@@ -47,9 +48,9 @@ describe('policy.redisCommands is kept by the datasource store', () => {
     const datasource = profileWith(['GET', 'TTL']);
 
     // act
-    const run = redisPlugin.execute!({ datasource, query: 'HGETALL user:1', capability: 'executeRead', timeoutMs: 5000, sessionTimeZone: '+00:00', signal: undefined }, {});
+    const run = executeRedis({ datasource, query: 'HGETALL user:1', capability: 'executeRead', timeoutMs: 5000, sessionTimeZone: '+00:00', signal: undefined }, {});
 
     // assert
-    await expect(run).rejects.toThrow(/allowed: GET, TTL/);
+    await expect(run).rejects.toThrow(/allowed: GET, TTL/u);
   });
 });
