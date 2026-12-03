@@ -29,10 +29,11 @@ const inFlightCatalogFetches = new Map<string, Promise<CatalogEnsureResult>>();
 const recentCatalogFailures = new Map<string, { failedAt: number; error: string }>();
 
 async function fetchCatalogTables(target: CatalogReadTarget): Promise<Record<string, TableContext>> {
+  const { catalogTimeoutMs } = RUNTIME_CONSTANTS.query;
   const rows = await withQueryTimeout({
-    timeoutMs: RUNTIME_CONSTANTS.query.catalogTimeoutMs,
+    timeoutMs: catalogTimeoutMs,
     signal: undefined,
-    run: async (signal) => readCatalogRows(target, signal),
+    run: async (signal) => readCatalogRows(target, { signal, timeoutMs: catalogTimeoutMs }),
   });
   return buildCatalogTables(rows, target.datasource.connection.database ?? '');
 }

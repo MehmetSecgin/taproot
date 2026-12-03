@@ -47,6 +47,18 @@ describe('executeQuery failure', () => {
     expect(failure.message).toContain('--allow-mutate');
   });
 
+  it('blocks a hint that lifts the server time limit before the plugin runs', async () => {
+    await setupQueryState({ kind: 'mysql' });
+    const ctx = contextWith(fakePlugin({ kind: 'mysql' }));
+    const outcome = await executeQuery(queryRequest({ query: 'SELECT /*+ MAX_EXECUTION_TIME(600000) */ id FROM orders' }), {
+      ctx,
+      report: silentQueryReport, signal: undefined, acquireQuerySlot: undefined, resolveDatasource: storeResolver,
+    });
+    const failure = expectFailure(outcome);
+    expect(failure.code).toBe('BAD_INPUT');
+    expect(failure.message).toContain('drop the MAX_EXECUTION_TIME and SET_VAR optimizer hints');
+  });
+
   it('classifies a plugin failure and keeps the schema context', async () => {
     const ctx = contextWith(fakePlugin({ failWith: 'access denied for user' }));
     const outcome = await executeQuery(queryRequest(), { ctx, report: silentQueryReport, signal: undefined, acquireQuerySlot: undefined, resolveDatasource: storeResolver });

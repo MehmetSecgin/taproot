@@ -50,7 +50,7 @@ export function queryExecutionRequest(opts: QueryCliOptions, settings: QueryRequ
     requestJson: opts.requestJson,
     skipProtoValidate: Boolean(opts.skipProtoValidate),
     timeoutMs,
-    maxRows: undefined,
+    maxRows: RUNTIME_CONSTANTS.query.maxRows,
     tz: opts.tz,
   };
 }

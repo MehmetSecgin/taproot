@@ -55,12 +55,15 @@ const DATA_WIPING_OR_DATABASE_MOVING_COMMANDS = new Set<string>([
 
 const READ_SUBCOMMANDS: Record<string, Set<string>> = {
   OBJECT: new Set(['ENCODING', 'REFCOUNT', 'IDLETIME', 'FREQ', 'HELP']),
-  CONFIG: new Set(['GET', 'RESETSTAT']),
+  CONFIG: new Set(['GET']),
   CLIENT: new Set(['LIST', 'GETNAME', 'ID', 'INFO']),
   MEMORY: new Set(['USAGE', 'STATS', 'DOCTOR']),
   COMMAND: new Set(['', 'COUNT', 'INFO', 'LIST', 'DOCS', 'GETKEYS']),
   LATENCY: new Set(['LATEST', 'HISTORY', 'GRAPH', 'DOCTOR']),
 };
+
+const CONFIG_GLOB = /[*?[]/u;
+const SECRET_CONFIG_PARAMETER = /pass|auth|secret|token|user/iu;
 
 export const SCAN_COUNT_MAX = 200;
 
@@ -133,8 +136,18 @@ function assertScanBounded(tokens: string[]): void {
   }
 }
 
+function assertConfigParametersPublic(tokens: string[]): void {
+  const hidden = tokens.slice(2).find((parameter) => CONFIG_GLOB.test(parameter) || SECRET_CONFIG_PARAMETER.test(parameter));
+  if (hidden !== undefined) {
+    throw new Error(`redis CONFIG GET takes exact names of non-secret parameters; '${hidden}' is a pattern or names a secret.`);
+  }
+}
+
 function assertReadAllowed(verb: string, tokens: string[], options: GateOptions): void {
   assertSubcommandAllowed(verb, tokens);
+  if (verb === 'CONFIG') {
+    assertConfigParametersPublic(tokens);
+  }
   if (verb === 'SCAN' && options.strictKeyspace) {
     assertScanBounded(tokens);
   }

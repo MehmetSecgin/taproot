@@ -4,6 +4,7 @@ import { explainAnalyzeTarget, hasSecondStatement, isExplainAnalyze, maskComment
 type StatementEffect = 'read' | 'mutate';
 
 const COMMAND_MUTATE_RE = /\b(?:insert|update|delete|alter|drop|truncate|create|replace|grant|revoke|rename)\b/iu;
+const COMMAND_VERB_RE = /^\s*(?<verb>\S*)/u;
 const LEADING_KEYWORD_RE = /^[\s(]*(?<keyword>[a-z]+)/iu;
 const READ_KEYWORDS = new Set(['select', 'with', 'show', ...EXPLAIN_KEYWORDS]);
 const SIDE_EFFECT_RE = /\binto\b|:=|\b(?:get_lock|release_lock|release_all_locks|nextval|setval)\b|\bnext\s+value\s+for\b/iu;
@@ -49,7 +50,8 @@ export function classifySql(sql: string): StatementEffect {
 }
 
 export function classifyCommand(command: string): StatementEffect {
-  return COMMAND_MUTATE_RE.test(command) ? 'mutate' : 'read';
+  const verb = COMMAND_VERB_RE.exec(command)?.groups?.verb ?? '';
+  return COMMAND_MUTATE_RE.test(verb) ? 'mutate' : 'read';
 }
 
 export function isMultiStatementRead(sql: string): boolean {

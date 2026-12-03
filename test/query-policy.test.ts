@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { enforceMutationPolicy } from '../src/core/query-policy.js';
+import { enforceMutationPolicy, enforceServerTimeLimit } from '../src/core/query-policy.js';
+import { readOnlyPolicy } from '../src/core/read-only-policy.js';
 import { classifySql } from '../src/core/sql-statement-effect.js';
 
 describe('sql safety classification', () => {
@@ -34,6 +35,8 @@ describe('sql safety classification', () => {
     "SELECT * FROM sample_table INTO OUTFILE '/tmp/rows'",
     'SELECT 1; DELETE FROM sample_table',
     'DO 1',
+    "SELECT * FROM sample_table /*T![clustered_index] INTO OUTFILE '/tmp/rows' */",
+    'SELECT 1 /*T![clustered_index] ; DELETE FROM sample_table */',
   ])('treats %s as mutate', (sql) => {
     expect(classifySql(sql)).toBe('mutate');
   });
@@ -174,5 +177,31 @@ describe('sql safety classification', () => {
         },
       });
     }).toThrow(/policy disallows mutate/u);
+  });
+
+  it.each([
+    'SELECT /*+ MAX_EXECUTION_TIME(600000) */ * FROM sample_table',
+    'SELECT /*+ SET_VAR(max_execution_time = 0) */ * FROM sample_table',
+    'SELECT /*+ INDEX(sample_table idx) set_var (tidb_mem_quota_query = 1) */ * FROM sample_table',
+  ])('refuses the hint that lifts the server time limit in %s', (sql) => {
+    expect(() => {
+      enforceServerTimeLimit({ sql, datasource: { name: 'd', kind: 'mysql', connection: {}, credentialRef: 'r', policy: readOnlyPolicy(), updatedAt: '' } });
+    }).toThrow(/^BAD_INPUT: drop the MAX_EXECUTION_TIME and SET_VAR optimizer hints/u);
+  });
+
+  it.each([
+    'SELECT /*+ INDEX(sample_table idx) */ * FROM sample_table',
+    "SELECT '/*+ MAX_EXECUTION_TIME(1) */' AS note FROM sample_table",
+    'SELECT /* MAX_EXECUTION_TIME(1) */ id FROM sample_table',
+  ])('lets %s through', (sql) => {
+    expect(() => {
+      enforceServerTimeLimit({ sql, datasource: { name: 'd', kind: 'mysql', connection: {}, credentialRef: 'r', policy: readOnlyPolicy(), updatedAt: '' } });
+    }).not.toThrow();
+  });
+
+  it('reads a Redis key whose name holds a write verb', () => {
+    expect(() => {
+      enforceMutationPolicy({ sql: 'GET order:update:1', allowMutate: false, datasource: { name: 'd', kind: 'redis', connection: {}, credentialRef: 'r', policy: readOnlyPolicy(), updatedAt: '' } });
+    }).not.toThrow();
   });
 });

@@ -67,7 +67,7 @@ export function requireAccessMethod(value: string, where: string): AccessMethod 
   throw badInput(`Unknown access method '${value}' in ${where}. Known: ${KB_ACCESS_METHODS.join(', ')}.`);
 }
 
-function buildKbCandidate(request: KbCandidateRequest): KbDatasourceCandidate | undefined {
+function buildKbCandidate(ctx: AppContext, request: KbCandidateRequest): KbDatasourceCandidate | undefined {
   const { env, service, datasourceName, kb, options } = request;
   const accessMethod = textUnlessFalsy(kb.access_method).toLowerCase();
   if (accessMethod === '') {
@@ -86,6 +86,7 @@ function buildKbCandidate(request: KbCandidateRequest): KbDatasourceCandidate | 
     credentialRef: env,
     tags: options?.tags ?? DEFAULT_CANDIDATE_TAGS,
     namespace: emptyToUndefined(textUnlessFalsy(kb.namespace).trim()),
+    logDir: ctx.paths.cacheDir,
   });
 }
 
@@ -97,7 +98,7 @@ async function persistCandidate(ctx: AppContext, candidate: KbDatasourceCandidat
 }
 
 export async function saveKbBootstrapCandidate(ctx: AppContext, request: KbCandidateRequest): Promise<DatasourceProfile | undefined> {
-  const candidate = buildKbCandidate(request);
+  const candidate = buildKbCandidate(ctx, request);
   if (!candidate) {
     return undefined;
   }
@@ -119,7 +120,7 @@ function loadKbCandidate(ctx: AppContext, lookup: KbLookup): KbDatasourceCandida
   if (!kb) {
     return undefined;
   }
-  return buildKbCandidate({ env, service, datasourceName: kbDatasourceName(lookup, kb), kb });
+  return buildKbCandidate(ctx, { env, service, datasourceName: kbDatasourceName(lookup, kb), kb });
 }
 
 export async function reconcileDatasource(ctx: AppContext, lookup: KbLookup): Promise<BootstrapResult | undefined> {
