@@ -4,7 +4,9 @@ import type { DoctorCheck } from '../types/plugin.js';
 import type { DatasourceProfile } from '../types/datasource.js';
 
 export function deniedKindCheck(ctx: Pick<AppContext, 'runtimeConfigStore'>, datasource: DatasourceProfile): DoctorCheck | undefined {
-  if (!ctx.runtimeConfigStore.environmentPolicy(datasource.env).denyKinds.includes(datasource.kind)) return undefined;
+  if (!ctx.runtimeConfigStore.environmentPolicy(datasource.env).denyKinds.includes(datasource.kind)) {
+    return undefined;
+  }
   return {
     check: 'environment policy',
     status: DoctorStatus.Fail,

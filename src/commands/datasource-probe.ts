@@ -19,6 +19,13 @@ function describeFailedChecks(checks: DoctorCheck[]): string | undefined {
   return failures.length > 0 ? failures.map((check) => `${check.check}: ${check.detail}`).join(' | ') : undefined;
 }
 
+function assertNoFailedChecks(name: string, checks: DoctorCheck[]): void {
+  const failures = describeFailedChecks(checks);
+  if (failures !== undefined) {
+    throw probeFailed(name, failures);
+  }
+}
+
 async function runProbeChecks(ctx: AppContext, saved: DatasourceProfile, plugin: DoctorCapablePlugin): Promise<DoctorCheck[]> {
   const denied = deniedKindCheck(ctx, saved);
   if (denied) {
@@ -30,16 +37,10 @@ async function runProbeChecks(ctx: AppContext, saved: DatasourceProfile, plugin:
     pluginRegistry: ctx.pluginRegistry,
     mode: 'connect',
   });
-  const connectorFailures = describeFailedChecks(connectorChecks);
-  if (connectorFailures !== undefined) {
-    throw probeFailed(saved.name, connectorFailures);
-  }
+  assertNoFailedChecks(saved.name, connectorChecks);
   const credentials = await ctx.credentialStore.get(saved.credentialRef);
   const pluginChecks = await plugin.doctor({ datasource: saved, credentials });
-  const pluginFailures = describeFailedChecks(pluginChecks);
-  if (pluginFailures !== undefined) {
-    throw probeFailed(saved.name, pluginFailures);
-  }
+  assertNoFailedChecks(saved.name, pluginChecks);
   return [...connectorChecks, ...pluginChecks];
 }
 

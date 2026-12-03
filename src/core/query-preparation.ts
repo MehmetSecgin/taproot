@@ -47,14 +47,19 @@ async function resolveDatasourceTimed(request: QueryExecutionRequest, deps: Quer
   return { datasource: resolved.datasource, resolutionSource: resolved.source, warnings: [...resolved.warnings], resolveMs };
 }
 
-export async function prepareQuery(request: QueryExecutionRequest, deps: QueryDeps): Promise<Attempt<PreparedQuery>> {
+async function resolveAllowedDatasource(request: QueryExecutionRequest, deps: QueryDeps): Promise<Attempt<ResolvedDatasourceStep>> {
   const resolution = await attempt(async () => resolveDatasourceTimed(request, deps));
   if ('failed' in resolution) {
     return resolution;
   }
   const denied = deniedKindCheck(deps.ctx, resolution.value.datasource);
-  if (denied) {
-    return { failed: failureOutcome(new Error(denied.detail), {}) };
+  return denied ? { failed: failureOutcome(new Error(denied.detail), {}) } : resolution;
+}
+
+export async function prepareQuery(request: QueryExecutionRequest, deps: QueryDeps): Promise<Attempt<PreparedQuery>> {
+  const resolution = await resolveAllowedDatasource(request, deps);
+  if ('failed' in resolution) {
+    return resolution;
   }
   const sessionId = deps.openSession?.(resolution.value.datasource);
   const query = request.query.trim();

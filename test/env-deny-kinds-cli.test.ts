@@ -26,8 +26,8 @@ describe('denyKinds on doctor and probe', () => {
 
     // assert
     expect(out.status).not.toBe(0);
-    expect(out.stdout).toMatch(/environmentPolicies\.denyKinds/);
-    expect(out.stdout).not.toMatch(/ECONNREFUSED|connect/i);
+    expect(out.stdout).toMatch(/environmentPolicies\.denyKinds/u);
+    expect(out.stdout).not.toMatch(/ECONNREFUSED|connect/ui);
   });
 
   it('doctor runs normally when the kind is not denied', () => {
@@ -39,7 +39,7 @@ describe('denyKinds on doctor and probe', () => {
     const out = runCli(['doctor', '--datasource', 'qa-orders'], env);
 
     // assert
-    expect(out.stdout).not.toMatch(/denyKinds/);
+    expect(out.stdout).not.toMatch(/denyKinds/u);
   });
 
   it('datasource add --probe refuses a denied kind without calling the plugin', () => {
@@ -51,7 +51,7 @@ describe('denyKinds on doctor and probe', () => {
 
     // assert
     expect(out.status).not.toBe(0);
-    expect(out.stdout + out.stderr).toMatch(/denyKinds/);
-    expect(out.stdout + out.stderr).not.toMatch(/ECONNREFUSED/);
+    expect(out.stdout + out.stderr).toMatch(/denyKinds/u);
+    expect(out.stdout + out.stderr).not.toMatch(/ECONNREFUSED/u);
   });
 });

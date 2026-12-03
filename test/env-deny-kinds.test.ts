@@ -3,41 +3,49 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { executeQuery, silentQueryReport } from '../src/core/execute-query.js';
 import { readSchema } from '../src/core/schema-read.js';
-import type { TapRootPlugin } from '../src/types/plugin.js';
-import { fakePlugin } from './helpers/fake-plugin.js';
+import type { DoctorCheck, QueryResult, TapRootPlugin } from '../src/types/plugin.js';
+import { fakePlugin, wrapExecute } from './helpers/fake-plugin.js';
 import { storeResolver } from './helpers/execute-query-state.js';
 import { contextWith, findDatasource, queryRequest, restoreProcessEnv, setupQueryState } from './helpers/query-state.js';
 
 let stateRoot = '';
 
-beforeEach(async () => {
-  stateRoot = await setupQueryState({ env: 'prod' });
-});
-
-afterEach(() => {
-  restoreProcessEnv();
-});
+function useProdState(): void {
+  beforeEach(async () => {
+    stateRoot = await setupQueryState({ env: 'prod' });
+  });
+  afterEach(() => {
+    restoreProcessEnv();
+  });
+}
 
 function writePolicies(environmentPolicies: Record<string, { denyKinds: string[] }>): void {
   fs.writeFileSync(path.join(stateRoot, 'config', 'deterministic-config.json'), JSON.stringify({ environmentPolicies }));
 }
 
+function failureMessage(outcome: Awaited<ReturnType<typeof executeQuery>>): string {
+  return outcome.ok ? '' : outcome.message;
+}
+
 function countingPlugin(): { plugin: TapRootPlugin; calls: () => number } {
-  const plugin = fakePlugin();
+  const base = fakePlugin();
   let calls = 0;
-  const target = plugin as unknown as Record<string, unknown>;
-  for (const [key, value] of Object.entries(target)) {
-    if (typeof value === 'function') {
-      target[key] = (...args: unknown[]) => {
-        calls += 1;
-        return (value as (...a: unknown[]) => unknown)(...args);
-      };
-    }
-  }
+  const plugin = wrapExecute(
+    { ...base, connect: async (input): Promise<DoctorCheck[]> => {
+      calls += 1;
+      return base.connect?.(input) ?? [];
+    } },
+    (inner) => async (request, credentials): Promise<QueryResult> => {
+      calls += 1;
+      return inner(request, credentials);
+    },
+  );
   return { plugin, calls: () => calls };
 }
 
 describe('environmentPolicies.denyKinds on query', () => {
+  useProdState();
+
   it('refuses a datasource by its own env, and touches the plugin not at all', async () => {
     // arrange
     writePolicies({ prod: { denyKinds: ['fake'] } });
@@ -49,9 +57,7 @@ describe('environmentPolicies.denyKinds on query', () => {
 
     // assert
     expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.message).toMatch(/denyKinds/);
-    expect(outcome.message).toMatch(/'prod'/);
+    expect(failureMessage(outcome)).toMatch(/'prod'.*denyKinds/u);
     expect(counted.calls()).toBe(0);
   });
 
@@ -81,6 +87,8 @@ describe('environmentPolicies.denyKinds on query', () => {
 });
 
 describe('environmentPolicies.denyKinds on schema', () => {
+  useProdState();
+
   it('refuses a denied kind before the plugin is asked for the catalog', async () => {
     // arrange
     writePolicies({ prod: { denyKinds: ['fake'] } });
@@ -91,7 +99,7 @@ describe('environmentPolicies.denyKinds on schema', () => {
     const read = readSchema(ctx, { datasource: findDatasource(ctx, 'qa-fake'), tables: [], acquireQuerySlot: undefined });
 
     // assert
-    await expect(read).rejects.toThrow(/denyKinds/);
+    await expect(read).rejects.toThrow(/denyKinds/u);
     expect(counted.calls()).toBe(0);
   });
 });
