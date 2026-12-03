@@ -2,8 +2,9 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { globToRegExp, parseVerb, rabbitmqPlugin, RABBITMQ_MAX_ROWS } from '../src/plugins-builtins/rabbitmq/index.js';
-import { TaprootError } from '../src/core/error-classification.js';
-import { DoctorStatus, type DatasourceProfile, type QueryRequest } from '../src/types/core.js';
+import { TaprootError } from '../src/core/taproot-error.js';
+import type { DatasourceProfile } from '../src/types/datasource.js';
+import { DoctorStatus, type QueryRequest } from '../src/types/plugin.js';
 
 const PASSWORD_CANARY = 'canary-pass-91c2';
 const QUEUES = [
@@ -24,13 +25,14 @@ function send(res: http.ServerResponse, status: number, body: unknown, headers: 
 
 beforeAll(async () => {
   server = http.createServer((req, res) => {
-    const url = req.url ?? '';
-    hits.push(url);
+    hits.push(req.url ?? '');
+    const url = (req.url ?? '').split('?')[0]!;
     lastAuth = req.headers.authorization;
     if (url === '/api/whoami') return send(res, 200, { name: 'reader' });
     if (url === '/api/vhosts/%2F') return send(res, 200, { name: '/' });
     if (url === '/api/vhosts/nope') return send(res, 404, { error: 'Object Not Found' });
     if (url === '/api/queues/%2F') return send(res, 200, QUEUES);
+    if (url === '/api/queues/nope') return send(res, 404, '');
     if (url === '/api/queues/many') return send(res, 200, Array.from({ length: RABBITMQ_MAX_ROWS + 5 }, (_, i) => ({ name: `q${i}` })));
     if (url === '/api/queues/%2F/orders.created') return send(res, 200, QUEUES[0]);
     if (url === '/api/queues/%2F/orders.created/bindings') {
@@ -78,7 +80,6 @@ function ds(allowRead = true, hints: Record<string, string> = {}): DatasourcePro
     policy: { allowRead, allowMutate: false, allowedCapabilities: ['executeRead'] },
     resolverHints: hints,
     updatedAt: new Date().toISOString(),
-    confidence: 0.9,
   };
 }
 
@@ -107,8 +108,12 @@ describe('rabbitmq plugin', () => {
     expect(result.result.columns).toEqual(['name', 'messages', 'messages_ready', 'messages_unacknowledged', 'consumers', 'state']);
     expect(result.result.rows.map((r) => r[0])).toEqual(['orders.created', 'orders.paid']);
     expect(result.result.rows[0]?.[1]).toBe(5);
-    expect(hits).toEqual(['/api/queues/%2F']);
+    expect(hits).toEqual(['/api/queues/%2F?columns=name,messages,messages_ready,messages_unacknowledged,consumers,state']);
     expect(lastAuth).toBe(`Basic ${Buffer.from(`reader:${PASSWORD_CANARY}`).toString('base64')}`);
+  });
+
+  it('fails on a vhost that does not exist instead of returning an empty list', async () => {
+    await expect(rabbitmqPlugin.execute!(req('queues', { datasource: ds(true, { vhost: 'nope' }) }), CREDS)).rejects.toThrow(/vhost not found/);
   });
 
   it('returns one queue depth row, encoding the name in the path', async () => {

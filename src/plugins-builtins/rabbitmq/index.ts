@@ -1,29 +1,22 @@
-import { DoctorStatus } from '../../types/core.js';
-import type { DoctorCheck, QueryRequest, QueryResult, TapRootPlugin } from '../../types/core.js';
-import {
-  TaprootError,
-  accessDenied,
-  badInput,
-  classifyExecutorDoctorCode,
-  connectivity,
-  misconfiguredDatasource,
-  queryTimeoutErr,
-} from '../../core/error-classification.js';
+import { DoctorStatus } from '../../types/plugin.js';
+import type { DoctorCheck, QueryRequest, QueryResult, TapRootPlugin } from '../../types/plugin.js';
+import { classifyExecutorDoctorCode } from '../../core/executor-errors.js';
+import { queryTimeoutError } from '../../core/query-timeout.js';
+import { TaprootError, accessDenied, badInput, connectivity, misconfiguredDatasource } from '../../core/taproot-error.js';
 import { nowIso } from '../../core/time.js';
-import { str } from '../../core/strings.js';
+import { nonEmptyOr, textUnlessFalsy as str } from '../../core/text-presence.js';
 
 const RABBITMQ_DEFAULT_PORT = 15672;
 const MAX_BODY_BYTES = 1024 * 1024;
 export const RABBITMQ_MAX_ROWS = 200;
 const DEFAULT_TIMEOUT_MS = 30_000;
+const QUEUE_COLUMNS = ['name', 'messages', 'messages_ready', 'messages_unacknowledged', 'consumers', 'state'];
 
 type Datasource = QueryRequest['datasource'];
 
 type Verb =
   | { verb: 'queues'; glob?: string }
   | { verb: 'queue' | 'bindings'; name: string };
-
-// Parses the whole query line. Only the verbs below exist; anything else is refused.
 export function parseVerb(query: string): Verb {
   const parts = query.trim().split(/\s+/).filter(Boolean);
   const verb = (parts[0] ?? '').toLowerCase();
@@ -54,10 +47,8 @@ function originOf(ds: Datasource): string {
     throw misconfiguredDatasource(`rabbitmq datasource '${ds.name}' has an invalid host or port.`);
   }
 }
-
-// vhost is encoded for the path: "/" becomes "%2F", so it cannot add path segments.
 function vhostSegment(ds: Datasource): string {
-  return encodeURIComponent(str(ds.resolverHints?.vhost) || '/');
+  return encodeURIComponent(nonEmptyOr(ds.resolverHints?.vhost, '/'));
 }
 
 function basicAuth(creds: Record<string, string>): string | undefined {
@@ -68,13 +59,12 @@ function basicAuth(creds: Record<string, string>): string | undefined {
 function isTimeout(signal: AbortSignal): boolean {
   return signal.aborted && (signal.reason as { name?: string } | undefined)?.name === 'TimeoutError';
 }
-
-// Every response goes through here: GET only, no redirects, bounded body, timeout.
 async function getJson(
   origin: string,
   path: string,
   auth: string | undefined,
   signal: AbortSignal,
+  timeoutMs: number,
 ): Promise<{ status: number; json: unknown }> {
   const url = new URL(path, origin);
   if (url.origin !== origin) throw badInput('rabbitmq request would leave the datasource host; refused.');
@@ -84,7 +74,7 @@ async function getJson(
   try {
     res = await fetch(url, { method: 'GET', headers, redirect: 'manual', signal });
   } catch (error) {
-    if (isTimeout(signal)) throw queryTimeoutErr('rabbitmq management request timed out.');
+    if (isTimeout(signal)) throw queryTimeoutError(timeoutMs);
     if (signal.aborted) throw error;
     throw connectivity(`rabbitmq management request failed: ${str((error as Error)?.message || error)}`);
   }
@@ -113,7 +103,7 @@ async function getJson(
   try {
     text = await res.text();
   } catch (error) {
-    if (isTimeout(signal)) throw queryTimeoutErr('rabbitmq management response timed out.');
+    if (isTimeout(signal)) throw queryTimeoutError(timeoutMs);
     throw error;
   }
   if (Buffer.byteLength(text) > MAX_BODY_BYTES) throw badInput(`rabbitmq response exceeds ${MAX_BODY_BYTES} bytes; refused.`);
@@ -150,8 +140,8 @@ export const rabbitmqPlugin: TapRootPlugin = {
     try {
       const origin = originOf(ds);
       const auth = basicAuth(input.credentials);
-      await getJson(origin, '/api/whoami', auth, signal);
-      const vhost = await getJson(origin, `/api/vhosts/${vhostSegment(ds)}`, auth, signal);
+      await getJson(origin, '/api/whoami', auth, signal, DEFAULT_TIMEOUT_MS);
+      const vhost = await getJson(origin, `/api/vhosts/${vhostSegment(ds)}`, auth, signal, DEFAULT_TIMEOUT_MS);
       if (vhost.status === 404) {
         return [{ check: 'rabbitmq vhost', status: DoctorStatus.Fail, detail: 'vhost not found', code: 'executor_unknown_target' }];
       }
@@ -182,20 +172,21 @@ export const rabbitmqPlugin: TapRootPlugin = {
     let rows: unknown[][];
 
     if (parsed.verb === 'queues') {
-      const { json } = await getJson(origin, `/api/queues/${vhost}`, auth, signal);
+      const { status, json } = await getJson(origin, `/api/queues/${vhost}?columns=${QUEUE_COLUMNS.join(',')}`, auth, signal, timeoutMs);
+      if (status === 404) throw badInput('vhost not found.');
       const all = Array.isArray(json) ? (json as QueueJson[]) : [];
       const re = parsed.glob === undefined ? undefined : globToRegExp(parsed.glob);
       const matched = all.filter((q) => re === undefined || re.test(q.name ?? ''));
       if (matched.length > RABBITMQ_MAX_ROWS) warnings.push('truncated');
-      columns = ['name', 'messages', 'messages_ready', 'messages_unacknowledged', 'consumers', 'state'];
+      columns = QUEUE_COLUMNS;
       rows = matched.slice(0, RABBITMQ_MAX_ROWS).map(queueRow);
     } else if (parsed.verb === 'queue') {
-      const { status, json } = await getJson(origin, `/api/queues/${vhost}/${encodeURIComponent(parsed.name)}`, auth, signal);
+      const { status, json } = await getJson(origin, `/api/queues/${vhost}/${encodeURIComponent(parsed.name)}`, auth, signal, timeoutMs);
       if (status === 404) throw badInput(`queue '${parsed.name}' not found in vhost.`);
-      columns = ['name', 'messages', 'messages_ready', 'messages_unacknowledged', 'consumers', 'state'];
+      columns = QUEUE_COLUMNS;
       rows = [queueRow(json as QueueJson)];
     } else {
-      const { status, json } = await getJson(origin, `/api/queues/${vhost}/${encodeURIComponent(parsed.name)}/bindings`, auth, signal);
+      const { status, json } = await getJson(origin, `/api/queues/${vhost}/${encodeURIComponent(parsed.name)}/bindings`, auth, signal, timeoutMs);
       if (status === 404) throw badInput(`queue '${parsed.name}' not found in vhost.`);
       const bindings = Array.isArray(json) ? (json as Array<{ source?: string; routing_key?: string; arguments?: object }>) : [];
       if (bindings.length > RABBITMQ_MAX_ROWS) warnings.push('truncated');
