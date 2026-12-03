@@ -23,7 +23,7 @@ const EXPLAIN_ANALYZE_RE = /^\s*(?:explain|describe|desc)\s+(?:format\s*=\s*\S+\
 const SECOND_STATEMENT_RE = /;\s*\S/u;
 const QUOTES = new Set(["'", '"', '`']);
 const EXECUTABLE_COMMENT_PATTERN = /\/\*[A-Za-z]?!/u;
-const EXECUTABLE_COMMENT_OPENING = /^\/\*[A-Za-z]?!/u;
+const LONGEST_EXECUTABLE_COMMENT_OPENING = '/*T!'.length;
 const OPTIMIZER_HINT_OPENING = '/*+';
 const DASH_COMMENT_SPACE_RE = /[ \t\n\v\f\r]/u;
 const LITERAL_FILLER = 'x';
@@ -56,7 +56,7 @@ function startsLineComment(sql: string, at: number): boolean {
 }
 
 function startsBlockComment(sql: string, at: number): boolean {
-  return sql.startsWith('/*', at) && !EXECUTABLE_COMMENT_OPENING.test(sql.slice(at));
+  return sql.startsWith('/*', at) && !EXECUTABLE_COMMENT_PATTERN.test(sql.slice(at, at + LONGEST_EXECUTABLE_COMMENT_OPENING));
 }
 
 function closingQuoteAt(sql: string, open: number): number {

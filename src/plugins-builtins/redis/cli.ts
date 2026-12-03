@@ -8,9 +8,6 @@ import { firstNonEmpty, isNonEmpty } from '../../core/text-presence.js';
 import { hasDatabase } from '../../core/has-database.js';
 import { collectText } from '../_shared/stream-text.js';
 
-const QUOTED_ERROR_REPLY = /^\(error\)/mu;
-const RAW_ERROR_REPLY = /^(?:ERR|WRONGTYPE|NOAUTH|NOPERM|READONLY|LOADING|MOVED|ASK|CLUSTERDOWN|CROSSSLOT|TRYAGAIN|OOM|BUSY|NOSCRIPT|MASTERDOWN|MISCONF|NOREPLICAS|EXECABORT) /u;
-
 type RedisCliInvocation = {
   args: string[];
   env: NodeJS.ProcessEnv;
@@ -48,6 +45,7 @@ export function buildRedisCliInvocation({ datasource, credentials, command, quot
     '-h', connectionHost(connection),
     '-p', String(connectionPort(connection, RUNTIME_CONSTANTS.defaultPorts.redis)),
     '--no-auth-warning',
+    '-e',
     ...(quoteBulkReplies ? ['--no-raw'] : []),
     ...databaseArgs(connection.database),
     ...userArgs(credentials.user),
@@ -89,7 +87,7 @@ export function redisCliFailure(run: RedisCliRun, timeoutMs: number | undefined)
   if (run.code !== 0) {
     return new Error((firstNonEmpty(run.stderr, run.stdout) ?? `redis-cli exit ${run.code}`).trim());
   }
-  if (QUOTED_ERROR_REPLY.test(run.stdout) || RAW_ERROR_REPLY.test(run.stdout)) {
+  if (/^\(error\)/imu.test(run.stdout)) {
     return new Error(run.stdout.trim());
   }
   return undefined;

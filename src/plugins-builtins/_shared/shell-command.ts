@@ -27,12 +27,13 @@ export async function runShellCommand(command: string, timeoutMs: number): Promi
       finish({ ok: false, detail: truncateDetail(error.message === '' ? 'spawn error' : error.message) });
     });
     proc.once('exit', (code) => {
+      const output = stdout().trim();
       if (code === 0) {
-        finish({ ok: true, detail: stdout().trim() === '' ? 'ok' : stdout().trim() });
+        finish({ ok: true, detail: output === '' ? 'ok' : output });
         return;
       }
-      const output = firstNonEmpty(stderr().trim(), stdout().trim()) ?? `exit=${code}`;
-      finish({ ok: false, detail: truncateDetail(output) });
+      const failureOutput = firstNonEmpty(stderr().trim(), output) ?? `exit=${code}`;
+      finish({ ok: false, detail: truncateDetail(failureOutput) });
     });
   });
 }

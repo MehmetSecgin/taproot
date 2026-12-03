@@ -62,7 +62,7 @@ const READ_SUBCOMMANDS: Record<string, Set<string>> = {
   LATENCY: new Set(['LATEST', 'HISTORY', 'GRAPH', 'DOCTOR']),
 };
 
-const CONFIG_GLOB = /[*?[]/u;
+const CONFIG_GLOB = /[*?[\\]/u;
 const SECRET_CONFIG_PARAMETER = /pass|auth|secret|token|user/iu;
 
 export const SCAN_COUNT_MAX = 200;
