@@ -37,7 +37,7 @@ export function credsCommand(program: Command, executor: LocalExecutor): void {
     .option('--user <user>', 'database user')
     .option('--db-user <dbUser>', 'Teleport database user (teleport-mysql)')
     .option('--password <password>', 'password')
-    .option('--token <token>', 'bearer token sent as authorization metadata (grpc)')
+    .option('--token <token>', 'bearer token sent as authorization metadata (grpc) or Authorization: Bearer header (http)')
     .option('--status-command <cmd>', 'connector: shell command that exits 0 when the connection is up')
     .option('--connect-command <cmd>', 'connector: shell command that brings the connection up')
     .option('--disconnect-command <cmd>', 'stored with the ref; no connector runs it')

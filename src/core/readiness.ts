@@ -17,7 +17,7 @@ type ReadinessSnapshot = {
   readiness: ReadinessState;
 };
 
-const AUTH_OPTIONAL_KINDS = new Set(['redis']);
+const AUTH_OPTIONAL_KINDS = new Set(['redis', 'http']);
 const AUTH_REQUIRED_KINDS = new Set(['mysql', 'teleport-mysql']);
 const DAEMON_PROBE_TIMEOUT_MS = 1000;
 

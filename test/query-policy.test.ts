@@ -90,6 +90,28 @@ describe('sql safety classification', () => {
     }).not.toThrow();
   });
 
+  it('treats an http GET as a read and honours allowRead', () => {
+    const base = {
+      name: 'd',
+      kind: 'http' as const,
+      connection: {},
+      credentialRef: 'r',
+      updatedAt: '',
+    };
+    const policy = { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead' as const] };
+
+    expect(() => {
+      enforceMutationPolicy({ sql: 'GET /api/v1/items', allowMutate: false, datasource: { ...base, policy } });
+    }).not.toThrow();
+    expect(() => {
+      enforceMutationPolicy({
+        sql: '/api/v1/items',
+        allowMutate: false,
+        datasource: { ...base, policy: { ...policy, allowRead: false } },
+      });
+    }).toThrow(/disallows read/u);
+  });
+
   it('blocks mutate without allow flag', () => {
     expect(() => {
       enforceMutationPolicy({

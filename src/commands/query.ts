@@ -10,8 +10,8 @@ const QUERY_FLAG_DEFINITIONS = {
   env: (command): Command => command.option('--env <env>', 'environment (e.g. qa, stg); pair with --service when no --datasource is given'),
   namespace: (command): Command => command.option('--namespace <namespace>', 'namespace within the environment (e.g. develop)'),
   service: (command): Command => command.option('--service <service>', 'service name; pair with --env'),
-  sql: (command): Command => command.option('--sql <native>', 'native query text: SQL, Redis command, or gRPC Service/Method'),
-  query: (command): Command => command.option('--query <native>', 'same as --sql; reads better for a Redis command or a gRPC Service/Method'),
+  sql: (command): Command => command.option('--sql <native>', 'native query text: SQL, Redis command, gRPC Service/Method, or http GET <path>'),
+  query: (command): Command => command.option('--query <native>', 'same as --sql; reads better for a Redis command, a gRPC Service/Method or an http GET <path>'),
   param: (command): Command => command.option('--param <key=value>', 'repeatable', collectRepeated, []),
   'allow-discovery': (command): Command => command.option('--allow-discovery', 'fall back to probing kubectl/teleport targets when no profile or KB entry resolves the env+service. Off by default for reproducibility. Needs the user\'s explicit go-ahead.', false),
   'allow-mutate': (command): Command => command.option('--allow-mutate', 'allow mutating query. Needs the user\'s explicit go-ahead.', false),
@@ -62,7 +62,7 @@ export function queryCommandWith(options: { flags: readonly QueryFlag[] }): CliC
     const cli = program.name();
     const command = program
       .command('query')
-      .description(`Run a SQL query, Redis command or gRPC call against a datasource. Example: ${cli} query --datasource <name> --sql "SHOW TABLES"`)
+      .description(`Run a SQL query, Redis command, gRPC call or http GET against a datasource. Example: ${cli} query --datasource <name> --sql "SHOW TABLES"`)
       .allowExcessArguments();
     for (const flag of offered) {
       QUERY_FLAG_DEFINITIONS[flag](command, cli);

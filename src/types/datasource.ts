@@ -5,6 +5,7 @@ export const DatasourceKind = {
   TeleportMysql: 'teleport-mysql',
   Redis: 'redis',
   Grpc: 'grpc',
+  Http: 'http',
 } as const;
 
 export type DatasourceKind = (typeof DatasourceKind)[keyof typeof DatasourceKind];
