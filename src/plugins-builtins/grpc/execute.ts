@@ -44,13 +44,13 @@ export async function executeGrpc(request: QueryRequest, credentials: Record<str
   });
   const metadata = callMetadata(bundle.grpcModule, credentials, request.datasource);
   const options = { client, method, metadata, deadlineMs: deadlineMsOf(request), signal: request.signal };
-  const { rows, warnings } = await callWithDeadline(request, options, messages);
+  const { rows, warnings, truncated } = await callWithDeadline(request, options, messages);
   return {
     datasource: request.datasource.name,
     plugin: 'grpc',
     capability: request.capability,
     query: { native: `${service}/${method.name}` },
-    result: { columns: isStreamingMethod(method) ? ['seq', 'value'] : ['value'], rows },
+    result: { columns: isStreamingMethod(method) ? ['seq', 'value'] : ['value'], rows, ...(truncated ? { truncated } : {}) },
     timings: { startedAt, endedAt: nowIso(), durationMs: Date.now() - start },
     warnings,
     classification: 'success',

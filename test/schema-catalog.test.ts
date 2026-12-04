@@ -40,6 +40,17 @@ describe('eager schema catalog', () => {
     expect(cachedTableNames(ctx, 'qa-orders')).toStrictEqual(['customers', 'orders', 'shipments']);
   });
 
+  it('gives each catalog read the catalog timeout, which the server enforces too', async () => {
+    // arrange
+    const { ctx, timeouts } = makeContext();
+
+    // act
+    await ensureDatasourceCatalog(ctx, datasource(), ROUTINE);
+
+    // assert
+    expect(timeouts).toStrictEqual([20_000, 20_000, 20_000]);
+  });
+
   it('serves the second call from cache without re-introspecting', async () => {
     // arrange
     const { ctx, seen } = makeContext();

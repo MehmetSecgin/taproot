@@ -7,6 +7,7 @@ import { errorText } from '../../core/error-text.js';
 type CallRows = {
   rows: unknown[][];
   warnings: string[];
+  truncated: boolean;
 };
 
 const BACKUP_TIMEOUT_SLACK_MS = 500;
@@ -16,12 +17,12 @@ async function streamRows(options: GrpcCallOptions, messages: Record<string, unk
   const warnings = result.truncated
     ? [`response stream stopped at ${result.responses.length} messages. Narrow the request or raise TAPROOT_GRPC_STREAM_MESSAGE_LIMIT.`]
     : [];
-  return { rows: result.responses.map((value, seq) => [seq, value]), warnings };
+  return { rows: result.responses.map((value, seq) => [seq, value]), warnings, truncated: result.truncated };
 }
 
 async function unaryRows(options: GrpcCallOptions, messages: Record<string, unknown>[]): Promise<CallRows> {
   const response = await callUnary(options, messages[0]);
-  return { rows: [[response]], warnings: [] };
+  return { rows: [[response]], warnings: [], truncated: false };
 }
 
 function startBackupTimer(ms: number, deadlineMs: number): { expired: Promise<never>; clear: () => void } {

@@ -18,6 +18,8 @@ export type CatalogReadTarget = {
 
 type CatalogReader = (sql: string) => Promise<CatalogRow[]>;
 
+type CatalogDeadline = { signal: AbortSignal; timeoutMs: number };
+
 async function assertConnectorsPass({ ctx, datasource }: CatalogReadTarget): Promise<void> {
   const connectorChecks = await runDatasourceConnectors({
     datasource,
@@ -31,7 +33,7 @@ async function assertConnectorsPass({ ctx, datasource }: CatalogReadTarget): Pro
   }
 }
 
-async function openCatalogReader(target: CatalogReadTarget, signal: AbortSignal): Promise<CatalogReader> {
+async function openCatalogReader(target: CatalogReadTarget, { signal, timeoutMs }: CatalogDeadline): Promise<CatalogReader> {
   const { ctx, datasource, sessionId } = target;
   const execute = ctx.pluginRegistry.get(datasource.kind)?.execute;
   if (execute === undefined) {
@@ -46,6 +48,7 @@ async function openCatalogReader(target: CatalogReadTarget, signal: AbortSignal)
         datasource,
         query: sql,
         capability: 'executeRead',
+        timeoutMs,
         maxRows: undefined,
         sessionTimeZone: DEFAULT_SESSION_TIME_ZONE,
         signal,
@@ -56,10 +59,10 @@ async function openCatalogReader(target: CatalogReadTarget, signal: AbortSignal)
   };
 }
 
-export async function readCatalogRows(target: CatalogReadTarget, signal: AbortSignal): Promise<CatalogRows> {
-  const releaseSlot = target.acquireQuerySlot === undefined ? undefined : await target.acquireQuerySlot(signal);
+export async function readCatalogRows(target: CatalogReadTarget, deadline: CatalogDeadline): Promise<CatalogRows> {
+  const releaseSlot = target.acquireQuerySlot === undefined ? undefined : await target.acquireQuerySlot(deadline.signal);
   try {
-    const read = await openCatalogReader(target, signal);
+    const read = await openCatalogReader(target, deadline);
     const queries = catalogQueries(target.datasource.connection.database ?? '');
     const columns = await read(queries.columns);
     const indexes = await read(queries.indexes);

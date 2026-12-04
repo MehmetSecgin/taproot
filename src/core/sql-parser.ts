@@ -22,6 +22,9 @@ const ANALYZE_RE = /\banalyze\b/iu;
 const EXPLAIN_ANALYZE_RE = /^\s*(?:explain|describe|desc)\s+(?:format\s*=\s*\S+\s+)?analyze\s+(?:format\s*=\s*\S+\s+)?/iu;
 const SECOND_STATEMENT_RE = /;\s*\S/u;
 const QUOTES = new Set(["'", '"', '`']);
+const EXECUTABLE_COMMENT_PATTERN = /\/\*[A-Za-z]?!/u;
+const LONGEST_EXECUTABLE_COMMENT_OPENING = '/*T!'.length;
+const OPTIMIZER_HINT_OPENING = '/*+';
 const DASH_COMMENT_SPACE_RE = /[ \t\n\v\f\r]/u;
 const LITERAL_FILLER = 'x';
 const WHITESPACE_RUN_RE = /\s+/gu;
@@ -53,7 +56,7 @@ function startsLineComment(sql: string, at: number): boolean {
 }
 
 function startsBlockComment(sql: string, at: number): boolean {
-  return sql.startsWith('/*', at) && sql[at + 2] !== '!';
+  return sql.startsWith('/*', at) && !EXECUTABLE_COMMENT_PATTERN.test(sql.slice(at, at + LONGEST_EXECUTABLE_COMMENT_OPENING));
 }
 
 function closingQuoteAt(sql: string, open: number): number {
@@ -123,6 +126,23 @@ export function maskCommentsAndLiterals(sql: string): string {
 
 export function maskComments(sql: string): string {
   return maskSql(sql, false);
+}
+
+export function hasExecutableComment(sql: string): boolean {
+  return EXECUTABLE_COMMENT_PATTERN.test(sql);
+}
+
+export function optimizerHints(sql: string): string[] {
+  const hints: string[] = [];
+  let at = 0;
+  while (at < sql.length) {
+    const commentEnd = commentEndAt(sql, at);
+    if (commentEnd !== undefined && sql.startsWith(OPTIMIZER_HINT_OPENING, at)) {
+      hints.push(sql.slice(at, commentEnd));
+    }
+    at = commentEnd ?? (QUOTES.has(sql[at]) ? closingQuoteAt(sql, at) + 1 : at + 1);
+  }
+  return hints;
 }
 
 export function hasSecondStatement(sql: string): boolean {

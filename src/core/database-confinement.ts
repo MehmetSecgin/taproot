@@ -2,18 +2,17 @@ import { SQL_DATASOURCE_KINDS } from '../types/datasource.js';
 import type { DatasourceProfile } from '../types/datasource.js';
 import { databaseConfined, misconfiguredDatasource } from './taproot-error.js';
 import { reachedSchemas } from './reached-schemas.js';
-import { maskComments, maskCommentsAndLiterals } from './sql-parser.js';
+import { hasExecutableComment, maskComments, maskCommentsAndLiterals } from './sql-parser.js';
 import { isNonEmpty } from './text-presence.js';
 
 type ConfinementInput = { sql: string; datasource: DatasourceProfile };
 
-const EXECUTABLE_COMMENT_PATTERN = /\/\*[A-Za-z]?!/u;
 const SEQUENCE_FUNCTION_PATTERN = /\b(?:nextval|setval|lastval)\b|\bnext\s+value\s+for\b/iu;
 const UNSUPPORTED_STATEMENT_REASON =
   'it is not one SELECT, INSERT, UPDATE, DELETE, REPLACE, EXPLAIN or DESCRIBE TapRoot can parse, nor a SHOW TABLES, TABLE STATUS, COLUMNS, INDEX or CREATE TABLE/VIEW without WHERE';
 
 function unsafeLexicalReason(sql: string): string | undefined {
-  if (EXECUTABLE_COMMENT_PATTERN.test(sql)) {
+  if (hasExecutableComment(sql)) {
     return 'it holds an executable comment (/*! */), which the server runs and the parser skips';
   }
   const code = maskCommentsAndLiterals(sql);

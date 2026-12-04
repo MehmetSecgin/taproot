@@ -24,16 +24,13 @@ function connection(target: string): Record<string, string> {
   };
 }
 
-function setupState(): { stateRoot: string; env: Record<string, string> } {
+function setupState(services = [
+  { service: 'profile', connections: [connection('profile-db')] },
+  { service: 'address', connections: [connection('address-db')] },
+]): { stateRoot: string; env: Record<string, string> } {
   const { stateRoot } = tempStateRoot();
   const kbDir = fs.mkdtempSync(path.join(os.tmpdir(), 'taproot-kubectl-portforward-kb-'));
-  fs.writeFileSync(
-    path.join(kbDir, 'services.json'),
-    JSON.stringify([
-      { service: 'profile', connections: [connection('profile-db')] },
-      { service: 'address', connections: [connection('address-db')] },
-    ]),
-  );
+  fs.writeFileSync(path.join(kbDir, 'services.json'), JSON.stringify(services));
   return {
     stateRoot,
     env: {
@@ -114,5 +111,33 @@ describe('kubectl-portforward profiles', () => {
     // assert
     expect(profileStatus).toBe('ok');
     expect(addressStatus).toBe('warn');
+  });
+
+  it('refuse a KB value that would run as shell code', () => {
+    // arrange
+    const canaryDir = fs.mkdtempSync(path.join(os.tmpdir(), 'taproot-kubectl-portforward-canary-'));
+    const canary = path.join(canaryDir, 'ran');
+    const { env } = setupState([{ service: 'profile', connections: [{ ...connection('profile-db'), k8s_context: `cluster-ctx;touch ${canary}` }] }]);
+
+    // act
+    const init = runCli(['init', 'datasource', '--env', 'qa', '--service', 'profile'], env);
+    runCli(['doctor', '--env', 'qa', '--service', 'profile'], env);
+
+    // assert
+    expect(init.stdout).toMatch(/k8s_context .* holds characters TapRoot will not put in a shell command/u);
+    expect(fs.existsSync(canary)).toBe(false);
+  });
+
+  it('log the port-forward under the state root', () => {
+    // arrange
+    const { stateRoot, env } = setupState();
+    runCli(['init', 'datasource', '--env', 'qa', '--service', 'profile'], env);
+
+    // act
+    const shown = runCli(['creds', 'show', '--ref', 'kpf:qa:develop:profile'], env);
+
+    // assert
+    expect(shown.stdout).toContain(`'${path.join(stateRoot, 'cache', 'portforward-qa-profile.log')}'`);
+    expect(shown.stdout).not.toContain('/tmp/taproot-pf-');
   });
 });

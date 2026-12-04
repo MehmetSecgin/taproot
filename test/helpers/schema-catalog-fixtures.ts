@@ -57,12 +57,15 @@ export function failingIntrospection(message: string): () => Rows {
   };
 }
 
-function mysqlPlugin(seen: string[], sessions: (string | undefined)[], rowsFor: (sql: string) => Rows): TapRootPlugin {
+type SeenRequests = { queries: string[]; sessions: (string | undefined)[]; timeouts: (number | undefined)[] };
+
+function mysqlPlugin(seen: SeenRequests, rowsFor: (sql: string) => Rows): TapRootPlugin {
   return {
     manifest: { name: 'mysql', capabilities: ['executeRead'] },
     async execute(request, creds) {
-      seen.push(request.query);
-      sessions.push(creds[SESSION_CREDENTIAL_KEY]);
+      seen.queries.push(request.query);
+      seen.sessions.push(creds[SESSION_CREDENTIAL_KEY]);
+      seen.timeouts.push(request.timeoutMs);
       const rows = rowsFor(request.query);
       return {
         datasource: request.datasource.name,
@@ -82,15 +85,15 @@ export function makeContext(rowsFor: (sql: string) => Rows = columnRowsOnly(() =
   ctx: AppContext;
   seen: string[];
   sessions: (string | undefined)[];
+  timeouts: (number | undefined)[];
 } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'taproot-catalog-'));
-  const seen: string[] = [];
-  const sessions: (string | undefined)[] = [];
+  const seen: SeenRequests = { queries: [], sessions: [], timeouts: [] };
   const previousStateRoot = process.env.TAPROOT_STATE_ROOT;
   process.env.TAPROOT_STATE_ROOT = root;
-  const base = buildContext({ kbDir: undefined, verbose: false, plugins: [mysqlPlugin(seen, sessions, rowsFor)], useKeychain: false });
+  const base = buildContext({ kbDir: undefined, verbose: false, plugins: [mysqlPlugin(seen, rowsFor)], useKeychain: false });
   process.env.TAPROOT_STATE_ROOT = previousStateRoot;
-  return { ctx: { ...base, credentialStore: new FixedCredentialStore(path.join(root, 'unused'), false) }, seen, sessions };
+  return { ctx: { ...base, credentialStore: new FixedCredentialStore(path.join(root, 'unused'), false) }, seen: seen.queries, sessions: seen.sessions, timeouts: seen.timeouts };
 }
 
 export function datasource(kind = 'mysql', name = 'qa-orders'): DatasourceProfile {

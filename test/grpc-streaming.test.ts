@@ -166,6 +166,7 @@ describe('grpcPlugin streaming calls', () => {
 
     // assert
     expect(result.result.rows).toHaveLength(MESSAGE_LIMIT);
+    expect(result.result.truncated).toBe(true);
     expect(result.warnings).toHaveLength(1);
     expect(result.warnings[0]).toMatch(/^response stream stopped at 1000 messages/u);
   });

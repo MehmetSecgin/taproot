@@ -7,7 +7,7 @@ import { filtersOnPartitionKey, isPrunablePartitionKind, isUnenforcedPartitionKi
 import { rangeWarningForPartitionKey } from './partition-range.js';
 import { collectPredicateColumns } from './sql-ast-references.js';
 import type { PredicateColumnRefs } from './sql-ast-references.js';
-import { isSchemaMetadataQuery, parseExecutedStatements } from './sql-parser.js';
+import { isSchemaMetadataQuery, optimizerHints, parseExecutedStatements } from './sql-parser.js';
 import { classifyCommand, classifySql, isMultiStatementRead } from './sql-statement-effect.js';
 import { firstNonEmpty } from './text-presence.js';
 
@@ -22,6 +22,7 @@ const PARTITION_GATE_SKIPPED = 'partition_gate_skipped';
 const PARTITION_SCAN_BYPASSED = 'partition_scan_bypassed';
 const UNKNOWN_PARTITION_KEY = '<unknown>';
 const MIN_RANGE_DAYS = 1;
+const TIME_LIMIT_LIFTING_HINT = /\b(?:max_execution_time|set_var)\s*\(/iu;
 
 function assertReadAllowed(datasource: DatasourceProfile): void {
   if (!datasource.policy.allowRead) {
@@ -56,6 +57,15 @@ export function enforceMutationPolicy(input: {
     return;
   }
   assertMutateAllowed(input.allowMutate, input.datasource);
+}
+
+export function enforceServerTimeLimit(input: { sql: string; datasource: DatasourceProfile }): void {
+  if (!SQL_DATASOURCE_KINDS.has(input.datasource.kind)) {
+    return;
+  }
+  if (optimizerHints(input.sql).some((hint) => TIME_LIMIT_LIFTING_HINT.test(hint))) {
+    throw badInput('drop the MAX_EXECUTION_TIME and SET_VAR optimizer hints: they override the time limit TapRoot sets on the server.');
+  }
 }
 
 function effectiveMaxRangeDays(requestedDays: number | undefined): number {

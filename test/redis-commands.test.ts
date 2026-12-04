@@ -216,4 +216,73 @@ describe('redis commands', () => {
     // assert
     await expect(run).rejects.toThrow(/--allow-mutate|executeRead/u);
   });
+
+  it.each(['CONFIG GET requirepass', 'CONFIG GET masterauth', 'CONFIG GET *', 'CONFIG GET maxmemory *pass*', String.raw`CONFIG GET masterau\th`])('refuses %s, which would print a secret', async (command) => {
+    // arrange
+    replyWith('requirepass\nhunter2\n', '1) "requirepass"\n2) "hunter2"\n');
+
+    // act
+    const run = executeRedis(read(testDatasource('redis', 6379, {}), command), {});
+
+    // assert
+    await expect(run).rejects.toThrow(/exact names of non-secret parameters/u);
+  });
+
+  it('reads one named non-secret CONFIG parameter', async () => {
+    // arrange
+    replyWith('maxmemory\n0\n', '1) "maxmemory"\n2) "0"\n');
+
+    // act
+    const result = await executeRedis(read(testDatasource('redis', 6379, {}), 'CONFIG GET maxmemory'), {});
+
+    // assert
+    expect(result.result.rows).toStrictEqual([['maxmemory'], ['0']]);
+  });
+
+  it('returns a stored value that starts like an error reply', async () => {
+    // arrange
+    replyWith('BUSY reindexing\n', '"BUSY reindexing"\n');
+
+    // act
+    const result = await executeRedis(read(testDatasource('redis', 6379, {}), 'GET job:1'), {});
+
+    // assert
+    expect(result.result.rows).toStrictEqual([['BUSY reindexing']]);
+  });
+
+  it('refuses CONFIG RESETSTAT as a read', async () => {
+    // arrange
+    replyWith('OK\n', 'OK\n');
+
+    // act
+    const run = executeRedis(read(testDatasource('redis', 6379, {}), 'CONFIG RESETSTAT'), {});
+
+    // assert
+    await expect(run).rejects.toThrow(/subcommand 'RESETSTAT' not in allow-list/u);
+  });
+
+  it.each(['WRONGTYPE Operation against a key holding the wrong kind of value', 'NOPERM User reader has no permissions to run the hgetall command'])(
+    'fails on the error reply %s, which redis-cli signals by exit code only under -e',
+    async (reply) => {
+      // arrange
+      stubRedisCli(`for arg in "$@"; do\n  if [ "$arg" = "-e" ]; then echo '${reply}' >&2; exit 1; fi\ndone\necho '${reply}'\n`);
+
+      // act
+      const run = executeRedis(read(testDatasource('redis', 6379, {}), 'HGETALL profile:1'), {});
+
+      // assert
+      await expect(run).rejects.toThrow(reply);
+    },
+  );
+
+  it('keeps a character whose bytes arrive in two reads', async () => {
+    // arrange
+    stubRedisCli(String.raw`printf 'caf\303'; sleep 0.2; printf '\251\n'`);
+
+    // act
+    const result = await executeRedis(read(testDatasource('redis', 6379, {}), 'GET profile:1'), {});
+
+    // assert
+    expect(result.result.rows).toStrictEqual([['café']]);
+  });
 });

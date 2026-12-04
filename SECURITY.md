@@ -45,6 +45,8 @@ Out of scope:
 
 TapRoot stores credentials in the OS keychain, or in `~/.taproot/config/credentials.json.enc` (encrypted with `TAPROOT_MASTER_KEY` when present, falling back to a machine-derived secret). Run `taproot creds list` to enumerate refs; values are redacted.
 
+On one machine, TapRoot's checks guard what a query does, not who can read the credentials: any process running as the same OS user can read the keychain item or the encrypted file. To keep credentials away from an agent, run the agent apart from them and reach a daemon over mutual TLS, as the README's daemon example does. The database user's grants are the hard limit on what any query can do.
+
 ## Coordinated Disclosure
 
 We follow standard coordinated-disclosure practice: fix first, publish advisory and patch release together, credit the reporter unless they prefer to remain anonymous.

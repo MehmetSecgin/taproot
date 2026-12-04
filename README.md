@@ -4,7 +4,7 @@ CLI for querying MySQL/TiDB, Redis and gRPC datasources. Every command prints on
 
 ## Install
 
-Requires Node.js 20 or later. Install only the clients your datasources use: `redis-cli` (redis), `tsh` (teleport-mysql), `kubectl` (port-forwarded datasources).
+Requires Node.js 20 or later. Install only the clients your datasources use: `redis-cli` 6.2 or later (redis), `tsh` (teleport-mysql), `kubectl` (port-forwarded datasources).
 
 ```bash
 git clone https://github.com/MehmetSecgin/taproot.git
@@ -25,6 +25,7 @@ Credentials go to the OS keychain through the optional `keytar` dependency. If `
 | `TAPROOT_NO_KEYCHAIN` | Use the encrypted file even when the keychain works | unset |
 | `TAPROOT_CATALOG_TTL_HOURS` | Hours a cached schema catalog stays fresh | `24` |
 | `TAPROOT_CATALOG_TIMEOUT_MS` | Timeout of one schema catalog fetch | `20000` |
+| `TAPROOT_MAX_ROWS` | Rows a query returns before it stops reading and flags the result `truncated` | `1000` |
 | `TAPROOT_MAX_RANGE_DAYS` | Widest date range before a range warning | `90` |
 | `TAPROOT_ALLOW_PARTITION_SCAN` | `1` allows partition scans on every query | unset |
 | `TAPROOT_CONFINE_TO_DATABASE` | `1` confines every SQL datasource to its `--database` | unset |
@@ -119,7 +120,7 @@ await startDaemon({
   methods: [
     datasourceListMethod({ columns: ['name', 'kind', 'env', 'service'], filter: (profile) => profile.env !== 'prod' }),
     schemaMethod(),
-    queryMethod({ shapeRequest: (request) => ({ ...request, allowMutate: false, maxRows: 1000 }) }),
+    queryMethod({ shapeRequest: (request) => ({ ...request, allowMutate: false, maxRows: 1000, timeoutMs: Math.min(request.timeoutMs, 15_000) }) }),
   ],
   checkDatasource: async ({ datasource }) => {
     if (datasource.env === 'prod') throw new Error(`'${datasource.name}' is not served here.`);
@@ -131,7 +132,7 @@ await startDaemon({
 
 `useKeychain: false` reads credentials only from the encrypted file under `TAPROOT_STATE_ROOT`. Fill that state root with the stock CLI (`taproot datasource add`, `taproot creds set`), run with the daemon's `TAPROOT_STATE_ROOT` and `TAPROOT_MASTER_KEY` and with `TAPROOT_NO_KEYCHAIN=1`.
 
-`checkDatasource` vets each datasource before a query or schema read first uses it, again when its profile or credentials change, again `checkDatasourceTtlMs` after it passed, and again after it failed. It is cut off after the `timeoutMs` it is given, and its `signal` aborts then. A refusal reaches the client as `DATASOURCE_REFUSED`, unless the check throws a `TaprootError` or a system error with a `code`, such as a connection failure. `datasourceListMethod` returns only the columns it is given (`DATASOURCE_COLUMNS` holds them all) and only the profiles its `filter` keeps; the filter hides a profile, `checkDatasource` refuses it. `queryMethod({ shapeRequest })` gets each request with its defaults applied and returns the one to run. `maxRows` caps the rows: the mysql plugins stop reading at the cap, and the reply carries `truncated: true` when rows were cut.
+`checkDatasource` vets each datasource before a query or schema read first uses it, again when its profile or credentials change, again `checkDatasourceTtlMs` after it passed, and again after it failed. It is cut off after the `timeoutMs` it is given, and its `signal` aborts then. A refusal reaches the client as `DATASOURCE_REFUSED`, unless the check throws a `TaprootError` or a system error with a `code`, such as a connection failure. `datasourceListMethod` returns only the columns it is given (`DATASOURCE_COLUMNS` holds them all) and only the profiles its `filter` keeps; the filter hides a profile, `checkDatasource` refuses it. `queryMethod({ shapeRequest })` gets each request with its defaults applied and returns the one to run. The client picks `timeoutMs` and `protoRoot`, so cap the timeout there and drop `protoRoot` unless the daemon serves gRPC or Redis proto decoding. `maxRows` caps the rows: the mysql plugins stop reading at the cap, and the reply carries `truncated: true` when rows were cut.
 
 `log` receives one object per event: `tlsReload`, `tlsClientError`, `requestFailed` (with code, message, request id, duration and peer) and `requestDropped`. `startDaemon` stops the daemon and exits the process on SIGINT and SIGTERM. A client must run the daemon's TapRoot version; another version gets `DAEMON_VERSION_MISMATCH`. The `unix` listen kind is `taprootd`'s transport: it exits after 30 idle minutes and stops when a client of another version calls, so the next `taproot` call starts a matching one.
 

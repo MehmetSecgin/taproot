@@ -1,8 +1,10 @@
+import path from 'node:path';
 import { AccessMethod, DatasourceKind } from '../types/datasource.js';
 import type { DatasourceProfile } from '../types/datasource.js';
 import { RUNTIME_CONSTANTS } from './constants.js';
 import { kubectlPortforwardLocalPort } from './kubectl-portforward.js';
 import { readOnlyPolicy } from './read-only-policy.js';
+import { badInput } from './taproot-error.js';
 import { textUnlessFalsy } from './text-presence.js';
 import { nowIso } from './time.js';
 
@@ -31,6 +33,7 @@ type KbCandidateInputs = {
   credentialRef: string;
   tags: string[];
   namespace?: string;
+  logDir: string;
 };
 
 type CandidateBuilder = (inputs: KbCandidateInputs) => KbDatasourceCandidate | undefined;
@@ -41,6 +44,7 @@ const DEFAULT_DB_USER = 'root';
 const DEFAULT_NAMESPACE = 'default';
 const DEFAULT_SERVICE_PORT_FALLBACK = 4000;
 const LOCAL_HOST = '127.0.0.1';
+const SHELL_SAFE_WORD = /^[\w.:@/-]*$/u;
 
 function datasourceProfile(inputs: KbCandidateInputs, variant: DatasourceVariant): DatasourceProfile {
   return {
@@ -59,14 +63,35 @@ function datasourceProfile(inputs: KbCandidateInputs, variant: DatasourceVariant
   };
 }
 
-function portForwardCommands(inputs: KbCandidateInputs, localPort: number): { statusCommand: string; connectCommand: string } {
+function shellSafeWord(field: string, value: string): string {
+  if (!SHELL_SAFE_WORD.test(value)) {
+    throw badInput(`kubectl-portforward ${field} '${value}' holds characters TapRoot will not put in a shell command. Use letters, digits and . _ : @ / - only.`);
+  }
+  return value;
+}
+
+function portForwardShellWords(inputs: KbCandidateInputs): { env: string; service: string; namespace: string; context: string; target: string } {
   const namespace = inputs.namespace ?? DEFAULT_NAMESPACE;
-  const context = textUnlessFalsy(inputs.kb.k8s_context) || inputs.env || namespace;
-  const logFile = `/tmp/taproot-pf-${inputs.env}-${inputs.service}.log`;
-  const forwardArgs = `--context ${context} -n ${namespace} port-forward svc/${inputs.target} ${localPort}:`;
+  return {
+    env: shellSafeWord('env', inputs.env),
+    service: shellSafeWord('service', inputs.service),
+    namespace: shellSafeWord('namespace', namespace),
+    context: shellSafeWord('k8s_context', textUnlessFalsy(inputs.kb.k8s_context) || inputs.env || namespace),
+    target: shellSafeWord('target', inputs.target),
+  };
+}
+
+function shellQuoted(value: string): string {
+  return `'${value.replaceAll("'", String.raw`'\''`)}'`;
+}
+
+function portForwardCommands(inputs: KbCandidateInputs, localPort: number): { statusCommand: string; connectCommand: string } {
+  const { env, service, namespace, context, target } = portForwardShellWords(inputs);
+  const logFile = shellQuoted(path.join(inputs.logDir, `portforward-${env}-${service}.log`));
+  const forwardArgs = `--context ${context} -n ${namespace} port-forward svc/${target} ${localPort}:`;
   const listenerPid = `$(lsof -tiTCP:${localPort} -sTCP:LISTEN | head -n 1)`;
   const statusCommand = `ps -o command= -p "${listenerPid}" 2>/dev/null | grep -qF -- '${forwardArgs}'`;
-  const servicePort = `svc_port=$(kubectl --context ${context} -n ${namespace} get svc/${inputs.target} -o jsonpath='{.spec.ports[0].port}' 2>/dev/null || echo ${DEFAULT_SERVICE_PORT_FALLBACK})`;
+  const servicePort = `svc_port=$(kubectl --context ${context} -n ${namespace} get svc/${target} -o jsonpath='{.spec.ports[0].port}' 2>/dev/null || echo ${DEFAULT_SERVICE_PORT_FALLBACK})`;
   const connectCommand = `${statusCommand} || (${servicePort}; nohup kubectl ${forwardArgs}$svc_port >${logFile} 2>&1 & for _ in 1 2 3 4 5; do ${statusCommand} && break; sleep 1; done; ${statusCommand})`;
   return { statusCommand, connectCommand };
 }

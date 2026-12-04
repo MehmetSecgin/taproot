@@ -6,6 +6,7 @@ import type { QueryRequest } from '../../types/plugin.js';
 import { connectionHost, connectionPort } from '../_shared/connection-endpoint.js';
 import { firstNonEmpty, isNonEmpty } from '../../core/text-presence.js';
 import { hasDatabase } from '../../core/has-database.js';
+import { collectText } from '../_shared/stream-text.js';
 
 type RedisCliInvocation = {
   args: string[];
@@ -44,6 +45,7 @@ export function buildRedisCliInvocation({ datasource, credentials, command, quot
     '-h', connectionHost(connection),
     '-p', String(connectionPort(connection, RUNTIME_CONSTANTS.defaultPorts.redis)),
     '--no-auth-warning',
+    '-e',
     ...(quoteBulkReplies ? ['--no-raw'] : []),
     ...databaseArgs(connection.database),
     ...userArgs(credentials.user),
@@ -56,8 +58,8 @@ export function buildRedisCliInvocation({ datasource, credentials, command, quot
 export async function runRedisCli(invocation: RedisCliInvocation, { timeoutMs, signal }: RunOptions): Promise<RedisCliRun> {
   return new Promise((resolve) => {
     const proc = spawn('redis-cli', invocation.args, { env: invocation.env, stdio: ['ignore', 'pipe', 'pipe'], signal, killSignal: 'SIGKILL' });
-    let stdout = '';
-    let stderr = '';
+    const stdout = collectText(proc.stdout);
+    const stderr = collectText(proc.stderr);
     let timedOut = false;
     const timer = timeoutMs !== undefined && timeoutMs > 0
       ? setTimeout(() => {
@@ -69,17 +71,11 @@ export async function runRedisCli(invocation: RedisCliInvocation, { timeoutMs, s
       clearTimeout(timer);
       resolve(run);
     };
-    proc.stdout.on('data', (chunk) => {
-      stdout += String(chunk);
-    });
-    proc.stderr.on('data', (chunk) => {
-      stderr += String(chunk);
-    });
     proc.once('error', (error) => {
-      finish({ stdout, stderr: spawnErrorMessage(error), code: -1, timedOut });
+      finish({ stdout: stdout(), stderr: spawnErrorMessage(error), code: -1, timedOut });
     });
     proc.once('exit', (code) => {
-      finish({ stdout, stderr, code: code ?? -1, timedOut });
+      finish({ stdout: stdout(), stderr: stderr(), code: code ?? -1, timedOut });
     });
   });
 }
