@@ -1,4 +1,4 @@
-import { SQL_DATASOURCE_KINDS } from '../types/datasource.js';
+import { DatasourceKind, SQL_DATASOURCE_KINDS } from '../types/datasource.js';
 import type { DatasourceProfile } from '../types/datasource.js';
 import type { SchemaContext, SchemaPartition } from '../types/schema-context.js';
 import { RUNTIME_CONSTANTS } from './constants.js';
@@ -42,17 +42,24 @@ function assertMutateAllowed(allowMutate: boolean, datasource: DatasourceProfile
   }
 }
 
+function statementEffect(input: { sql: string; datasource: DatasourceProfile }): 'read' | 'mutate' {
+  const { sql, datasource } = input;
+  if (datasource.kind === DatasourceKind.RabbitMq) {
+    return 'read';
+  }
+  const isSql = SQL_DATASOURCE_KINDS.has(datasource.kind);
+  if (isSql && isMultiStatementRead(sql)) {
+    throw badInput('send one SQL statement per query. Run each statement in its own taproot query call.');
+  }
+  return isSql ? classifySql(sql) : classifyCommand(sql);
+}
+
 export function enforceMutationPolicy(input: {
   sql: string;
   allowMutate: boolean;
   datasource: DatasourceProfile;
 }): void {
-  const isSql = SQL_DATASOURCE_KINDS.has(input.datasource.kind);
-  if (isSql && isMultiStatementRead(input.sql)) {
-    throw badInput('send one SQL statement per query. Run each statement in its own taproot query call.');
-  }
-  const effect = isSql ? classifySql(input.sql) : classifyCommand(input.sql);
-  if (effect === 'read') {
+  if (statementEffect(input) === 'read') {
     assertReadAllowed(input.datasource);
     return;
   }

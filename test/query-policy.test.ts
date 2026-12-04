@@ -90,6 +90,23 @@ describe('sql safety classification', () => {
     }).not.toThrow();
   });
 
+  it('reads a rabbitmq queue whose name contains a write word', () => {
+    expect(() => {
+      enforceMutationPolicy({
+        sql: 'queue orders.update',
+        allowMutate: false,
+        datasource: {
+          name: 'd',
+          kind: 'rabbitmq',
+          connection: {},
+          credentialRef: 'r',
+          updatedAt: '2026-01-01T00:00:00Z',
+          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+        },
+      });
+    }).not.toThrow();
+  });
+
   it('blocks mutate without allow flag', () => {
     expect(() => {
       enforceMutationPolicy({
