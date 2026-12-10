@@ -13,7 +13,7 @@ export function queryCapability(datasource: DatasourceProfile, query: string, al
   if (!SQL_DATASOURCE_KINDS.has(datasource.kind)) {
     return 'executeMutate';
   }
-  return datasource.policy.allowMutate && classifySql(query) === 'mutate' ? 'executeMutate' : 'executeRead';
+  return classifySql(query) === 'mutate' ? 'executeMutate' : 'executeRead';
 }
 
 export function selectPlugin(ctx: AppContext, datasource: DatasourceProfile, capability: QueryRequest['capability']): PluginSelection {

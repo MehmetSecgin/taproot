@@ -1,7 +1,7 @@
 import { connectorFailureSummary, runDatasourceConnectors } from './connector-runner.js';
 import type { QueryDeps, QueryExecutionRequest } from './query-types.js';
 import type { PreparedQuery } from './query-preparation.js';
-import { preflightBudgetMs, withQueryTimeout } from './query-timeout.js';
+import { preflightBudgetMs, unconfirmedWriteError, withQueryTimeout } from './query-timeout.js';
 import { isNonEmpty } from './text-presence.js';
 import { DatasourceKind } from '../types/datasource.js';
 import type { DoctorCheck, PluginParams, QueryRequest, QueryResult, TapRootPlugin } from '../types/plugin.js';
@@ -104,6 +104,8 @@ export async function executePlugin(run: QueryRun): Promise<PluginExecution> {
         },
         pluginCredentials(run),
       ),
+  }).catch((error: unknown) => {
+    throw run.capability === 'executeMutate' ? unconfirmedWriteError(error, deps.signal) : error;
   });
   return { result, executeMs: Date.now() - executeStart };
 }

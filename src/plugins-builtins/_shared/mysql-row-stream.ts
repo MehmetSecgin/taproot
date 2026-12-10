@@ -11,10 +11,15 @@ type RowStreamOptions = {
 
 type WriteOutcome = { affectedRows: unknown; insertId: unknown };
 
-const WRITE_OUTCOME_COLUMNS = ['affectedRows', 'insertId'];
-
 function isWriteOutcome(value: unknown): value is WriteOutcome {
   return isRecord(value) && 'affectedRows' in value && 'insertId' in value;
+}
+
+function writeResult({ affectedRows, insertId }: WriteOutcome): QueryResult['result'] {
+  if (insertId === 0) {
+    return { columns: ['affectedRows'], rows: [[affectedRows]] };
+  }
+  return { columns: ['affectedRows', 'insertId'], rows: [[affectedRows, insertId]] };
 }
 
 export function destroyConnectionAndSocket(conn: Connection): void {
@@ -67,7 +72,7 @@ async function streamRows(conn: Connection, sql: string, { timeoutMs, maxRows }:
         if (writeOutcome === undefined) {
           settle({ columns, rows });
         } else {
-          settle({ columns: WRITE_OUTCOME_COLUMNS, rows: [[writeOutcome.affectedRows, writeOutcome.insertId]] });
+          settle(writeResult(writeOutcome));
         }
       });
   });

@@ -15,7 +15,7 @@ describe('query capability', () => {
     { kind: 'mysql', policy: WRITABLE, query: SQL_WRITE, allowMutate: true, expected: 'executeMutate' },
     { kind: 'mysql', policy: WRITABLE, query: 'SELECT a FROM t WHERE id = 1', allowMutate: true, expected: 'executeRead' },
     { kind: 'mysql', policy: WRITABLE, query: SQL_WRITE, allowMutate: false, expected: 'executeRead' },
-    { kind: 'mysql', policy: READ_ONLY, query: SQL_WRITE, allowMutate: true, expected: 'executeRead' },
+    { kind: 'mysql', policy: READ_ONLY, query: SQL_WRITE, allowMutate: true, expected: 'executeMutate' },
     { kind: 'teleport-mysql', policy: WRITABLE, query: SQL_WRITE, allowMutate: true, expected: 'executeMutate' },
     { kind: 'redis', policy: READ_ONLY, query: 'SET profile:1 x', allowMutate: true, expected: 'executeMutate' },
     { kind: 'redis', policy: WRITABLE, query: 'GET profile:1', allowMutate: false, expected: 'executeRead' },

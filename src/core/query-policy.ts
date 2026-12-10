@@ -151,6 +151,15 @@ function checkPartitionedTable(input: PartitionedTable): string | undefined {
   );
 }
 
+function gateSkipped(sql: string, datasource: DatasourceProfile, isScanAllowed: boolean): string[] {
+  if (!isScanAllowed && classifySql(sql) === 'mutate') {
+    throw new Error(
+      `TapRoot has no table catalog for datasource '${datasource.name}', so it cannot check this write against partitioned tables. Retry once the catalog loads, or pass --allow-partition-scan to write unchecked.`,
+    );
+  }
+  return [PARTITION_GATE_SKIPPED];
+}
+
 export function enforcePartitionPredicate(input: {
   sql: string;
   datasource: DatasourceProfile;
@@ -160,11 +169,11 @@ export function enforcePartitionPredicate(input: {
   if (!SQL_DATASOURCE_KINDS.has(input.datasource.kind) || isSchemaMetadataQuery(input.sql)) {
     return [];
   }
+  const isScanAllowed = input.allowPartitionScan === true || process.env.TAPROOT_ALLOW_PARTITION_SCAN === '1';
   if (input.schemaContext.catalog === undefined || parseExecutedStatements(input.sql) === undefined) {
-    return [PARTITION_GATE_SKIPPED];
+    return gateSkipped(input.sql, input.datasource, isScanAllowed);
   }
   const predicateColumns = collectPredicateColumns(input.sql);
-  const isScanAllowed = input.allowPartitionScan === true || process.env.TAPROOT_ALLOW_PARTITION_SCAN === '1';
   const warnings = Object.entries(input.schemaContext.tables)
     .map(([table, { partition }]) =>
       partition === undefined ? undefined : checkPartitionedTable({ table, partition, predicateColumns, isScanAllowed }),

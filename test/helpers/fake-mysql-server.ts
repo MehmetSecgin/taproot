@@ -184,7 +184,9 @@ export async function startFakeMysqlServer(
   }, false);
 }
 
-export async function startWriteAcceptingMysqlServer(ok: OkPacket, sessions: string[][]): Promise<FakeMysqlServer> {
+export type ServerAnswer = { ok: OkPacket } | { error: FakeMysqlError } | 'none';
+
+export async function startRecordingMysqlServer(answer: (sql: string) => ServerAnswer, sessions: string[][]): Promise<FakeMysqlServer> {
   return acceptClients((client) => {
     const received: string[] = [];
     sessions.push(received);
@@ -196,8 +198,16 @@ export async function startWriteAcceptingMysqlServer(ok: OkPacket, sessions: str
     });
     client.on('query', (sql: string) => {
       received.push(sql);
+      const answered = answer(sql);
+      if (answered === 'none') {
+        return;
+      }
       reply(client, () => {
-        client.writeOk(ok);
+        if ('ok' in answered) {
+          client.writeOk(answered.ok);
+        } else {
+          client.writeError({ code: answered.error.errno, message: answered.error.message });
+        }
       });
     });
   }, false);
