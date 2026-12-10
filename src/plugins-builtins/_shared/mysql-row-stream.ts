@@ -1,5 +1,6 @@
 import type { Connection } from 'mysql2/promise';
 import type { QueryResult } from '../../types/plugin.js';
+import { isRecord } from '../../core/json-shapes.js';
 import { rawConnectionOf } from './raw-connection.js';
 
 type RowStreamOptions = {
@@ -7,6 +8,14 @@ type RowStreamOptions = {
   maxRows: number | undefined;
   signal: AbortSignal | undefined;
 };
+
+type WriteOutcome = { affectedRows: unknown; insertId: unknown };
+
+const WRITE_OUTCOME_COLUMNS = ['affectedRows', 'insertId'];
+
+function isWriteOutcome(value: unknown): value is WriteOutcome {
+  return isRecord(value) && 'affectedRows' in value && 'insertId' in value;
+}
 
 export function destroyConnectionAndSocket(conn: Connection): void {
   conn.destroy();
@@ -18,6 +27,7 @@ async function streamRows(conn: Connection, sql: string, { timeoutMs, maxRows }:
   return new Promise((resolve, reject) => {
     let columns: string[] = [];
     const rows: unknown[][] = [];
+    const writeOutcomes: WriteOutcome[] = [];
     let settled = false;
     const settle = (result: QueryResult['result']): void => {
       settled = true;
@@ -30,6 +40,10 @@ async function streamRows(conn: Connection, sql: string, { timeoutMs, maxRows }:
         }
       })
       .on('result', (row) => {
+        if (isWriteOutcome(row)) {
+          writeOutcomes.push(row);
+          return;
+        }
         if (settled || !Array.isArray(row)) {
           return;
         }
@@ -46,8 +60,14 @@ async function streamRows(conn: Connection, sql: string, { timeoutMs, maxRows }:
         }
       })
       .on('end', () => {
-        if (!settled) {
+        if (settled) {
+          return;
+        }
+        const writeOutcome = writeOutcomes.at(-1);
+        if (writeOutcome === undefined) {
           settle({ columns, rows });
+        } else {
+          settle({ columns: WRITE_OUTCOME_COLUMNS, rows: [[writeOutcome.affectedRows, writeOutcome.insertId]] });
         }
       });
   });

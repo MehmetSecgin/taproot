@@ -1,5 +1,6 @@
 import { EXPLAIN_KEYWORDS } from './sql-keywords.js';
-import { explainAnalyzeTarget, hasSecondStatement, isExplainAnalyze, maskCommentsAndLiterals, parseExecutedStatements } from './sql-parser.js';
+import { isRecord } from './json-shapes.js';
+import { explainAnalyzeTarget, hasExecutableComment, hasSecondStatement, isExplainAnalyze, maskCommentsAndLiterals, parseExecutedStatements } from './sql-parser.js';
 
 type StatementEffect = 'read' | 'mutate';
 
@@ -9,6 +10,8 @@ const LEADING_KEYWORD_RE = /^[\s(]*(?<keyword>[a-z]+)/iu;
 const READ_KEYWORDS = new Set(['select', 'with', 'show', ...EXPLAIN_KEYWORDS]);
 const SIDE_EFFECT_RE = /\binto\b|:=|\b(?:get_lock|release_lock|release_all_locks|nextval|setval)\b|\bnext\s+value\s+for\b/iu;
 const DATA_CHANGE_RE = /\b(?:insert|update|delete|replace)\b/iu;
+const DATA_WRITE_TYPES = new Set(['insert', 'replace', 'update', 'delete']);
+const ROW_SCOPED_WRITE_TYPES = new Set(['update', 'delete']);
 
 function leadingKeyword(maskedSql: string): string {
   return LEADING_KEYWORD_RE.exec(maskedSql)?.groups?.keyword?.toLowerCase() ?? '';
@@ -56,4 +59,28 @@ export function classifyCommand(command: string): StatementEffect {
 
 export function isMultiStatementRead(sql: string): boolean {
   return READ_KEYWORDS.has(leadingKeyword(maskCommentsAndLiterals(sql))) && hasSecondStatement(sql);
+}
+
+function statementType(statement: unknown): string {
+  return isRecord(statement) && typeof statement.type === 'string' ? statement.type : '';
+}
+
+function hasWhereClause(statement: unknown): boolean {
+  return isRecord(statement) && statement.where !== null && statement.where !== undefined;
+}
+
+export function dataWriteRefusal(sql: string): string | undefined {
+  if (hasExecutableComment(sql)) {
+    return 'drop the executable comment (/*! */) from the write: the server runs it and TapRoot cannot check it.';
+  }
+  const statements = parseExecutedStatements(sql);
+  const statement = statements?.length === 1 ? statements[0] : undefined;
+  const type = statementType(statement);
+  if (!DATA_WRITE_TYPES.has(type)) {
+    return 'TapRoot writes only one INSERT, UPDATE, DELETE or REPLACE statement it can parse. Schema, session and server changes go through migrations.';
+  }
+  if (ROW_SCOPED_WRITE_TYPES.has(type) && !hasWhereClause(statement)) {
+    return `add a WHERE clause: TapRoot refuses a ${type.toUpperCase()} that reaches every row of the table.`;
+  }
+  return undefined;
 }

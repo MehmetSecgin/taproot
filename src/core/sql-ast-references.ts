@@ -102,12 +102,16 @@ function addShowTable(scan: TableScan, node: AstNode): void {
   }
 }
 
+function updatedTables(node: AstNode): unknown[] {
+  return node.type === 'update' && Array.isArray(node.table) ? node.table : [];
+}
+
 function collectTablesFromNode(node: unknown, scan: TableScan): void {
   if (!isRecord(node)) {
     return;
   }
   const fromItems: unknown[] = Array.isArray(node.from) ? node.from : [];
-  for (const item of fromItems) {
+  for (const item of [...fromItems, ...updatedTables(node)]) {
     addFromItem(scan, item);
   }
   addShowTable(scan, node);

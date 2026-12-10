@@ -8,7 +8,7 @@ import { rangeWarningForPartitionKey } from './partition-range.js';
 import { collectPredicateColumns } from './sql-ast-references.js';
 import type { PredicateColumnRefs } from './sql-ast-references.js';
 import { isSchemaMetadataQuery, optimizerHints, parseExecutedStatements } from './sql-parser.js';
-import { classifyCommand, classifySql, isMultiStatementRead } from './sql-statement-effect.js';
+import { classifyCommand, classifySql, dataWriteRefusal, isMultiStatementRead } from './sql-statement-effect.js';
 import { firstNonEmpty } from './text-presence.js';
 
 type PartitionedTable = {
@@ -35,10 +35,19 @@ function assertMutateAllowed(allowMutate: boolean, datasource: DatasourceProfile
     throw new Error('Mutating query detected. Re-run with --allow-mutate.');
   }
   if (!datasource.policy.allowMutate) {
-    throw new Error('Datasource policy disallows mutate queries.');
+    throw new Error(
+      `Datasource '${datasource.name}' policy disallows mutate queries. Writes need the profile re-added with 'taproot datasource add ... --allow-mutate'.`,
+    );
   }
   if (!datasource.policy.allowedCapabilities.includes('executeMutate')) {
     throw new Error('Datasource capability policy disallows executeMutate.');
+  }
+}
+
+function assertCheckableDataWrite(sql: string): void {
+  const refusal = dataWriteRefusal(sql);
+  if (refusal !== undefined) {
+    throw badInput(refusal);
   }
 }
 
@@ -57,6 +66,9 @@ export function enforceMutationPolicy(input: {
     return;
   }
   assertMutateAllowed(input.allowMutate, input.datasource);
+  if (isSql) {
+    assertCheckableDataWrite(input.sql);
+  }
 }
 
 export function enforceServerTimeLimit(input: { sql: string; datasource: DatasourceProfile }): void {

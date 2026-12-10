@@ -43,7 +43,7 @@ export async function startQueryRun(input: QueryRunInput): Promise<Attempt<Query
   const { ctx } = deps;
   const { sessionTimeZone, schemaContext } = deriveRunContext(input);
   void refreshCatalogInBackground(deps, prepared);
-  const capability = request.allowMutate ? 'executeMutate' : 'executeRead';
+  const capability = request.allowMutate && prepared.datasource.policy.allowMutate ? 'executeMutate' : 'executeRead';
   const selection = selectPlugin(ctx, prepared.datasource, capability);
   if ('refusal' in selection) {
     return { failed: failureOutcome(new Error(selection.refusal), { schemaContext }) };

@@ -118,6 +118,30 @@ describe('datasource CRUD', () => {
     expect(outputDataRecord(out.stdout).credentialRef).toBe('qa');
   });
 
+  it('datasource add saves --allow-mutate on a mysql profile', () => {
+    // arrange
+    const { env } = setupEmptyState();
+    addProfile(env, ['--allow-mutate']);
+
+    // act
+    const out = runCli(['datasource', 'show', 'qa-svc'], env);
+
+    // assert
+    expect(outputDataRecord(out.stdout)).toMatchObject({ policy: { allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'] } });
+  });
+
+  it('datasource add refuses --allow-mutate on a teleport-mysql profile', () => {
+    // arrange
+    const { env } = setupEmptyState();
+
+    // act
+    const out = runCli(['datasource', 'add', '--name', 'stg-svc', '--kind', 'teleport-mysql', '--env', 'stg', '--target', 'stg-db', '--database', 'svc', '--allow-mutate'], env);
+
+    // assert
+    expect(out.status).toBe(2);
+    expect(outputError(out.stdout).message).toBe("BAD_INPUT: --allow-mutate has no effect on kind 'teleport-mysql': TapRoot runs no writes through it. Drop the flag.");
+  });
+
   it('datasource add without --env or --credential-ref is BAD_INPUT', () => {
     // arrange
     const { env } = setupEmptyState();
