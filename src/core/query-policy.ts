@@ -8,7 +8,7 @@ import { rangeWarningForPartitionKey } from './partition-range.js';
 import { collectPredicateColumns } from './sql-ast-references.js';
 import type { PredicateColumnRefs } from './sql-ast-references.js';
 import { isSchemaMetadataQuery, optimizerHints, parseExecutedStatements } from './sql-parser.js';
-import { classifyCommand, classifySql, dataWriteRefusal, isMultiStatementRead } from './sql-statement-effect.js';
+import { classifyCommand, classifySql, isMultiStatementRead, writeRefusal } from './sql-statement-effect.js';
 import { firstNonEmpty } from './text-presence.js';
 
 type PartitionedTable = {
@@ -44,8 +44,8 @@ function assertMutateAllowed(allowMutate: boolean, datasource: DatasourceProfile
   }
 }
 
-function assertCheckableDataWrite(sql: string): void {
-  const refusal = dataWriteRefusal(sql);
+function assertWriteAllowedByPolicy(sql: string, datasource: DatasourceProfile): void {
+  const refusal = writeRefusal(sql, datasource);
   if (refusal !== undefined) {
     throw badInput(refusal);
   }
@@ -67,7 +67,7 @@ export function enforceMutationPolicy(input: {
   }
   assertMutateAllowed(input.allowMutate, input.datasource);
   if (isSql) {
-    assertCheckableDataWrite(input.sql);
+    assertWriteAllowedByPolicy(input.sql, input.datasource);
   }
 }
 

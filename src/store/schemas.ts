@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ZodError } from 'zod';
+import { SqlWrites } from '../types/datasource.js';
 import type { Capability, DatasourceProfile } from '../types/datasource.js';
 
 const StoredCapabilitySchema = z.string().pipe(z.custom<Capability>(() => true));
@@ -8,6 +9,7 @@ const DatasourcePolicySchema = z.object({
   allowRead: z.boolean().default(true),
   allowMutate: z.boolean().default(false),
   allowedCapabilities: z.array(StoredCapabilitySchema).default(['executeRead']),
+  sqlWrites: z.enum([SqlWrites.Data, SqlWrites.Any]).default(SqlWrites.Data),
   requireDatabase: z.boolean().optional(),
   strictKeyspace: z.boolean().optional(),
   redisCommands: z.array(z.string()).optional(),

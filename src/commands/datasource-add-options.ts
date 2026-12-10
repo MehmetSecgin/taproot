@@ -26,6 +26,7 @@ export type DatasourceAddOptions = {
   teleportRef?: string;
   allowRead: boolean;
   allowMutate: boolean;
+  sqlWrites: string;
   strictKeyspace: boolean;
   redisCommands?: string;
   requireDatabase: boolean;
@@ -66,6 +67,7 @@ function profileFromAddOptions(ctx: AppContext, opts: DatasourceAddOptions, cred
       allowRead: opts.allowRead,
       allowMutate: opts.allowMutate,
       allowedCapabilities,
+      sqlWrites: opts.sqlWrites,
       ...(opts.requireDatabase ? { requireDatabase: true } : {}),
       ...(opts.strictKeyspace ? { strictKeyspace: true } : {}),
       ...(emptyToUndefined(opts.redisCommands) === undefined ? {} : { redisCommands: redisCommandsFrom(opts.redisCommands) }),

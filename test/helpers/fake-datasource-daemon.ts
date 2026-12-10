@@ -22,7 +22,7 @@ export async function startDaemonWithFakeDatasources(datasourceCount: number, pl
       tags: [],
       connection: { host: '127.0.0.1', port: 1, database: 'fake' },
       credentialRef: 'qa:fake',
-      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
       updatedAt: new Date().toISOString(),
     });
   }

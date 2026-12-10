@@ -23,7 +23,7 @@ const VALID_REDIS_PROFILE = {
   tags: [],
   connection: { host: '127.0.0.1', port: 6379 },
   credentialRef: 'qa:cache',
-  policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+  policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
   updatedAt: new Date().toISOString(),
 };
 

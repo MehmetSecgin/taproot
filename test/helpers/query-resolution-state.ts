@@ -22,7 +22,7 @@ export function setupState(input?: {
           connection: { host: '127.0.0.1', port: 1, database: 'orders' },
           credentialRef: 'qa:orders',
           connectors: [],
-          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
           resolverHints: {},
           updatedAt: new Date().toISOString(),
         },

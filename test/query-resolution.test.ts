@@ -20,7 +20,7 @@ describe('query resolution', () => {
       tags: [],
       connection: { host: '127.0.0.1', port: 1, database: 'orders' },
       credentialRef: 'qa:orders',
-      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
       updatedAt: new Date().toISOString(),
     };
     const { env } = setupState({
@@ -50,7 +50,7 @@ describe('query resolution', () => {
           connection: { host: '127.0.0.1', port: 3306, database: 'orders', target: 'wrong-target' },
           credentialRef: 'prod:orders',
           connectors: [],
-          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
           resolverHints: {},
           updatedAt: new Date().toISOString(),
         },
@@ -190,7 +190,7 @@ describe('query resolution', () => {
           connection: { host: '127.0.0.1', port: 3306, database: 'orders' },
           credentialRef: 'prod:orders',
           connectors: [],
-          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
           resolverHints: {},
           updatedAt: new Date().toISOString(),
         },

@@ -20,7 +20,7 @@ function seedTeleportState(resolverHints: Record<string, string>): string {
         connection: { target: 'orders-tidb', database: 'orders' },
         credentialRef: 'prod:orders',
         connectors: [],
-        policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+        policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
         resolverHints,
         updatedAt: new Date().toISOString(),
       },

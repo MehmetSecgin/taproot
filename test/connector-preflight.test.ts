@@ -17,7 +17,7 @@ function datasource(name: string, connectors: string[] = ['fake']): DatasourcePr
     connection: { host: '127.0.0.1', port: 3306 },
     credentialRef: `${name}:creds`,
     connectors,
-    policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+    policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
     updatedAt: new Date().toISOString(),
   };
 }

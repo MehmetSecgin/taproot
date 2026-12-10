@@ -28,7 +28,7 @@ function datasource(kind: DatasourceKind = 'mysql'): DatasourceProfile {
     kind,
     connection: {},
     credentialRef: 'orders',
-    policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+    policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
     updatedAt: '',
   };
 }

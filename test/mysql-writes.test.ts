@@ -13,8 +13,8 @@ import { expectFailure, expectSuccess } from './helpers/query-outcome.js';
 const WRITE = 'UPDATE effective_odds SET handicap = 1.5 WHERE id = 3';
 const READ = 'SELECT id FROM effective_odds WHERE id = 3';
 const READ_ONLY_SESSION = 'SET SESSION transaction_read_only = 1';
-const WRITABLE: DatasourcePolicy = { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'] };
-const READ_ONLY: DatasourcePolicy = { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] };
+const WRITABLE: DatasourcePolicy = { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'], sqlWrites: 'data' };
+const READ_ONLY: DatasourcePolicy = { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' };
 const ONE_ROW_CHANGED: ServerAnswer = { ok: { affectedRows: 1, insertId: 0 } };
 const runCount = { value: 0 };
 

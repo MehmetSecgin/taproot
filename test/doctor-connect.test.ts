@@ -22,7 +22,7 @@ describe('doctor --connect', () => {
           connection: { host: '127.0.0.1', port: 1, database: 'demo' },
           credentialRef: 'qa:demo',
           connectors: ['kubectl-portforward'],
-          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
           resolverHints: { 'kubectl-portforwardCredentialRef': 'qa:demo-forward' },
           updatedAt: new Date().toISOString(),
         },

@@ -130,6 +130,30 @@ describe('datasource CRUD', () => {
     expect(outputDataRecord(out.stdout)).toMatchObject({ policy: { allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'] } });
   });
 
+  it('datasource add saves --sql-writes any', () => {
+    // arrange
+    const { env } = setupEmptyState();
+    addProfile(env, ['--allow-mutate', '--sql-writes', 'any']);
+
+    // act
+    const out = runCli(['datasource', 'show', 'qa-svc'], env);
+
+    // assert
+    expect(outputDataRecord(out.stdout)).toMatchObject({ policy: { sqlWrites: 'any' } });
+  });
+
+  it('datasource add refuses an unknown --sql-writes mode', () => {
+    // arrange
+    const { env } = setupEmptyState();
+
+    // act
+    const out = addProfile(env, ['--sql-writes', 'all']);
+
+    // assert
+    expect(out.status).toBe(2);
+    expect(outputError(out.stdout).message).toContain('sqlWrites');
+  });
+
   it('datasource add saves --allow-mutate on a teleport-mysql profile', () => {
     // arrange
     const { env } = setupEmptyState();

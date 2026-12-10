@@ -1,4 +1,6 @@
 import { EXPLAIN_KEYWORDS } from './sql-keywords.js';
+import { SqlWrites } from '../types/datasource.js';
+import type { DatasourceProfile } from '../types/datasource.js';
 import { isRecord } from './json-shapes.js';
 import { explainAnalyzeTarget, hasExecutableComment, hasSecondStatement, isExplainAnalyze, maskCommentsAndLiterals, parseExecutedStatements } from './sql-parser.js';
 
@@ -69,18 +71,29 @@ function hasWhereClause(statement: unknown): boolean {
   return isRecord(statement) && statement.where !== null && statement.where !== undefined;
 }
 
-export function dataWriteRefusal(sql: string): string | undefined {
+function onlyStatement(sql: string): unknown {
+  const statements = parseExecutedStatements(sql);
+  return statements?.length === 1 ? statements[0] : undefined;
+}
+
+function dataWriteRefusal(statement: unknown, datasourceName: string): string | undefined {
+  const type = statementType(statement);
+  if (!DATA_WRITE_TYPES.has(type)) {
+    return `datasource '${datasourceName}' takes INSERT, UPDATE, DELETE and REPLACE writes. Re-add it with --sql-writes any to run other statements.`;
+  }
+  if (ROW_SCOPED_WRITE_TYPES.has(type) && !hasWhereClause(statement)) {
+    return `add a WHERE clause: datasource '${datasourceName}' refuses ${type.toUpperCase()} without one. Re-add it with --sql-writes any to allow it.`;
+  }
+  return undefined;
+}
+
+export function writeRefusal(sql: string, datasource: DatasourceProfile): string | undefined {
   if (hasExecutableComment(sql)) {
     return 'drop the executable comment (/*! */) from the write: the server runs it and TapRoot cannot check it.';
   }
-  const statements = parseExecutedStatements(sql);
-  const statement = statements?.length === 1 ? statements[0] : undefined;
-  const type = statementType(statement);
-  if (!DATA_WRITE_TYPES.has(type)) {
-    return 'TapRoot writes only one INSERT, UPDATE, DELETE or REPLACE statement it can parse. Schema, session and server changes go through migrations.';
+  const statement = onlyStatement(sql);
+  if (statementType(statement) === '') {
+    return 'TapRoot runs a write only as one statement it can parse.';
   }
-  if (ROW_SCOPED_WRITE_TYPES.has(type) && !hasWhereClause(statement)) {
-    return `add a WHERE clause: TapRoot refuses a ${type.toUpperCase()} without one.`;
-  }
-  return undefined;
+  return datasource.policy.sqlWrites === SqlWrites.Any ? undefined : dataWriteRefusal(statement, datasource.name);
 }

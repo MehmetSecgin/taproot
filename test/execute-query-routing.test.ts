@@ -17,7 +17,7 @@ function saveProfile(stateRoot: string, overrides: Partial<DatasourceProfile>): 
     tags: [],
     connection: { host: '127.0.0.1', port: 1, database: 'svc' },
     credentialRef: 'qa:fake',
-    policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+    policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
     updatedAt: new Date().toISOString(),
     ...overrides,
   });

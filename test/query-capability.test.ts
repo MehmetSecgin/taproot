@@ -6,8 +6,8 @@ import { useDefaultQueryState } from './helpers/execute-query-state.js';
 import { fakePlugin } from './helpers/fake-plugin.js';
 import { contextWith } from './helpers/query-state.js';
 
-const WRITABLE: DatasourcePolicy = { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'] };
-const READ_ONLY: DatasourcePolicy = { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] };
+const WRITABLE: DatasourcePolicy = { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'], sqlWrites: 'data' };
+const READ_ONLY: DatasourcePolicy = { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' };
 const SQL_WRITE = 'UPDATE t SET a = 1 WHERE id = 1';
 
 function datasource(kind: string, policy: DatasourcePolicy): DatasourceProfile {
