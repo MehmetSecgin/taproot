@@ -80,7 +80,7 @@ export function dataWriteRefusal(sql: string): string | undefined {
     return 'TapRoot writes only one INSERT, UPDATE, DELETE or REPLACE statement it can parse. Schema, session and server changes go through migrations.';
   }
   if (ROW_SCOPED_WRITE_TYPES.has(type) && !hasWhereClause(statement)) {
-    return `add a WHERE clause: TapRoot refuses a ${type.toUpperCase()} that reaches every row of the table.`;
+    return `add a WHERE clause: TapRoot refuses a ${type.toUpperCase()} without one.`;
   }
   return undefined;
 }

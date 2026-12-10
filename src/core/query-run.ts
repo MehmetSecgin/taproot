@@ -3,7 +3,7 @@ import { failureOutcome, refreshCatalogAndHintSchemaNames } from './query-failur
 import type { Attempt } from './query-failure.js';
 import { executePlugin, preflightConnectors } from './query-plugin-run.js';
 import { runSafetyGuards } from './query-safety-guards.js';
-import { selectPlugin } from './query-plugin-selection.js';
+import { queryCapability, selectPlugin } from './query-plugin-selection.js';
 import type { QueryRun } from './query-plugin-run.js';
 import type { PreparedQuery } from './query-preparation.js';
 import { buildSuccessOutcome } from './query-success.js';
@@ -43,7 +43,7 @@ export async function startQueryRun(input: QueryRunInput): Promise<Attempt<Query
   const { ctx } = deps;
   const { sessionTimeZone, schemaContext } = deriveRunContext(input);
   void refreshCatalogInBackground(deps, prepared);
-  const capability = request.allowMutate && prepared.datasource.policy.allowMutate ? 'executeMutate' : 'executeRead';
+  const capability = queryCapability(prepared.datasource, prepared.query, request.allowMutate);
   const selection = selectPlugin(ctx, prepared.datasource, capability);
   if ('refusal' in selection) {
     return { failed: failureOutcome(new Error(selection.refusal), { schemaContext }) };

@@ -196,7 +196,7 @@ describe('sql safety classification', () => {
   ])('refuses %s without a WHERE clause', (sql, verb) => {
     expect(() => {
       enforceMutationPolicy({ sql, allowMutate: true, datasource: writableMysql });
-    }).toThrow(`BAD_INPUT: add a WHERE clause: TapRoot refuses a ${verb} that reaches every row of the table.`);
+    }).toThrow(`BAD_INPUT: add a WHERE clause: TapRoot refuses a ${verb} without one.`);
   });
 
   it('refuses a write that hides SQL in an executable comment', () => {

@@ -45,10 +45,13 @@ describe('mysql writes', () => {
     expect(sessionThatRan(sessions, WRITE)).not.toContain(READ_ONLY_SESSION);
   });
 
-  it('keeps the session read-only for --allow-mutate on a datasource that does not allow writes', async () => {
+  it.each([
+    ['allows writes', WRITABLE],
+    ['does not allow writes', READ_ONLY],
+  ])('keeps the session read-only for a read with --allow-mutate on a datasource that %s', async (_case, policy) => {
     // act
     const read = 'SELECT id FROM effective_odds WHERE id = 3';
-    const { sessions } = await run(read, { policy: READ_ONLY }, true);
+    const { sessions } = await run(read, { policy }, true);
 
     // assert
     expect(sessionThatRan(sessions, read)).toContain(READ_ONLY_SESSION);
