@@ -44,7 +44,7 @@ function initDatasourceOverSavedOrdersProfile(savedPort: number): InitDatasource
         connection: { host: '127.0.0.1', port: savedPort, database: 'orders' },
         credentialRef: 'qa:orders',
         connectors: ['kubectl-portforward'],
-        policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+        policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
         resolverHints: {
           'kubectl-portforwardCredentialRef': 'kpf:qa:orders',
         },
@@ -80,7 +80,7 @@ function initProdDatasourceOverConflictingProfile(): { stateRoot: string; config
         connection: { host: '127.0.0.1', port: 3306, database: 'orders' },
         credentialRef: 'prod',
         connectors: [],
-        policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+        policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
         resolverHints: {},
         updatedAt: new Date().toISOString(),
       },

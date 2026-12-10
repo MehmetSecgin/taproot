@@ -105,7 +105,7 @@ export function datasource(kind = 'mysql', name = 'qa-orders'): DatasourceProfil
     connection: { host: '127.0.0.1', port: 3306, database: 'orders' },
     credentialRef: 'qa:orders',
     connectors: [],
-    policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+    policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
     updatedAt: new Date().toISOString(),
   };
 }

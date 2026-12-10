@@ -13,7 +13,7 @@ describe('datasource kb conflicts', () => {
         database: 'sample_db',
       },
       credentialRef: 'sample',
-      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
       updatedAt: '2026-01-01T00:00:00.000Z',
     };
     const kb = {

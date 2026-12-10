@@ -3,7 +3,7 @@ import { failureOutcome, refreshCatalogAndHintSchemaNames } from './query-failur
 import type { Attempt } from './query-failure.js';
 import { executePlugin, preflightConnectors } from './query-plugin-run.js';
 import { runSafetyGuards } from './query-safety-guards.js';
-import { selectPlugin } from './query-plugin-selection.js';
+import { queryCapability, selectPlugin } from './query-plugin-selection.js';
 import type { QueryRun } from './query-plugin-run.js';
 import type { PreparedQuery } from './query-preparation.js';
 import { buildSuccessOutcome } from './query-success.js';
@@ -13,7 +13,7 @@ import { resolveSessionTimeZone } from './session-timezone.js';
 
 type QueryRunInput = Pick<QueryRun, 'request' | 'deps' | 'prepared' | 'startedAt'>;
 
-async function refreshCatalogInBackground(deps: QueryDeps, prepared: PreparedQuery): Promise<void> {
+async function refreshCatalog(deps: QueryDeps, prepared: PreparedQuery): Promise<void> {
   const catalog = await ensureDatasourceCatalog(deps.ctx, prepared.datasource, {
     sessionId: prepared.sessionId,
     acquireQuerySlot: deps.acquireQuerySlot,
@@ -23,6 +23,13 @@ async function refreshCatalogInBackground(deps: QueryDeps, prepared: PreparedQue
     deps.report.log(`schema catalog skipped: ${catalog.error}`);
   } else if (catalog.outcome === 'fetched') {
     deps.report.log(`schema catalog cached: ${catalog.tableCount} tables`);
+  }
+}
+
+async function refreshCatalogBeforeWrites(deps: QueryDeps, prepared: PreparedQuery, capability: QueryRun['capability']): Promise<void> {
+  const refresh = refreshCatalog(deps, prepared);
+  if (capability === 'executeMutate') {
+    await refresh;
   }
 }
 
@@ -41,13 +48,13 @@ function deriveRunContext(input: QueryRunInput): Pick<QueryRun, 'sessionTimeZone
 export async function startQueryRun(input: QueryRunInput): Promise<Attempt<QueryRun>> {
   const { request, deps, prepared } = input;
   const { ctx } = deps;
-  const { sessionTimeZone, schemaContext } = deriveRunContext(input);
-  void refreshCatalogInBackground(deps, prepared);
-  const capability = request.allowMutate ? 'executeMutate' : 'executeRead';
+  const capability = queryCapability(prepared.datasource, prepared.query, request.allowMutate);
   const selection = selectPlugin(ctx, prepared.datasource, capability);
   if ('refusal' in selection) {
-    return { failed: failureOutcome(new Error(selection.refusal), { schemaContext }) };
+    return { failed: failureOutcome(new Error(selection.refusal), { schemaContext: deriveRunContext(input).schemaContext }) };
   }
+  await refreshCatalogBeforeWrites(deps, prepared, capability);
+  const { sessionTimeZone, schemaContext } = deriveRunContext(input);
   const credentials = await ctx.credentialStore.get(prepared.datasource.credentialRef);
   return { value: { ...input, schemaContext, sessionTimeZone, capability, credentials, ...selection } };
 }

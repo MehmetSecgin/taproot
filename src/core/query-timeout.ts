@@ -1,4 +1,6 @@
 import { RUNTIME_CONSTANTS } from './constants.js';
+import { classifyError } from './error-classification.js';
+import { errorText } from './error-text.js';
 import { TaprootError, badInput } from './taproot-error.js';
 
 export function queryTimeoutError(timeoutMs: number): Error {
@@ -8,6 +10,14 @@ export function queryTimeoutError(timeoutMs: number): Error {
       `Raise the limit with --timeout <ms> (or defaults.query.timeoutMs in runtime config), ` +
       `or narrow the scan by adding a partition/time predicate.`,
   );
+}
+
+export function unconfirmedWriteError(error: unknown, signal: AbortSignal | undefined): unknown {
+  const code = classifyError(errorText(error));
+  if (code !== 'QUERY_TIMEOUT' && signal?.aborted !== true) {
+    return error;
+  }
+  return new TaprootError(code, 'the write was stopped before the server answered, so it may already be applied. Check the data before running it again.');
 }
 
 function describeTimeoutInput(value: unknown): string {

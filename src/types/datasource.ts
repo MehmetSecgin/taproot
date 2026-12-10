@@ -19,10 +19,18 @@ export const AccessMethod = {
 
 export type AccessMethod = (typeof AccessMethod)[keyof typeof AccessMethod];
 
+export const SqlWrites = {
+  Data: 'data',
+  Any: 'any',
+} as const;
+
+export type SqlWrites = (typeof SqlWrites)[keyof typeof SqlWrites];
+
 export type DatasourcePolicy = {
   allowRead: boolean;
   allowMutate: boolean;
   allowedCapabilities: Capability[];
+  sqlWrites: SqlWrites;
   requireDatabase?: boolean;
   strictKeyspace?: boolean;
   redisCommands?: string[];

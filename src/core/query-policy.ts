@@ -8,7 +8,7 @@ import { rangeWarningForPartitionKey } from './partition-range.js';
 import { collectPredicateColumns } from './sql-ast-references.js';
 import type { PredicateColumnRefs } from './sql-ast-references.js';
 import { isSchemaMetadataQuery, optimizerHints, parseExecutedStatements } from './sql-parser.js';
-import { classifyCommand, classifySql, isMultiStatementRead } from './sql-statement-effect.js';
+import { classifyCommand, classifySql, isMultiStatementRead, writeRefusal } from './sql-statement-effect.js';
 import { firstNonEmpty } from './text-presence.js';
 
 type PartitionedTable = {
@@ -35,10 +35,19 @@ function assertMutateAllowed(allowMutate: boolean, datasource: DatasourceProfile
     throw new Error('Mutating query detected. Re-run with --allow-mutate.');
   }
   if (!datasource.policy.allowMutate) {
-    throw new Error('Datasource policy disallows mutate queries.');
+    throw new Error(
+      `Datasource '${datasource.name}' policy disallows mutate queries. Writes need the profile re-added with 'taproot datasource add ... --allow-mutate'.`,
+    );
   }
   if (!datasource.policy.allowedCapabilities.includes('executeMutate')) {
     throw new Error('Datasource capability policy disallows executeMutate.');
+  }
+}
+
+function assertWriteAllowedByPolicy(sql: string, datasource: DatasourceProfile): void {
+  const refusal = writeRefusal(sql, datasource);
+  if (refusal !== undefined) {
+    throw badInput(refusal);
   }
 }
 
@@ -57,6 +66,9 @@ export function enforceMutationPolicy(input: {
     return;
   }
   assertMutateAllowed(input.allowMutate, input.datasource);
+  if (isSql) {
+    assertWriteAllowedByPolicy(input.sql, input.datasource);
+  }
 }
 
 export function enforceServerTimeLimit(input: { sql: string; datasource: DatasourceProfile }): void {
@@ -139,6 +151,15 @@ function checkPartitionedTable(input: PartitionedTable): string | undefined {
   );
 }
 
+function gateSkipped(sql: string, datasource: DatasourceProfile, isScanAllowed: boolean): string[] {
+  if (!isScanAllowed && classifySql(sql) === 'mutate') {
+    throw new Error(
+      `TapRoot has no table catalog for datasource '${datasource.name}', so it cannot check this write against partitioned tables. Retry once the catalog loads, or pass --allow-partition-scan to write unchecked.`,
+    );
+  }
+  return [PARTITION_GATE_SKIPPED];
+}
+
 export function enforcePartitionPredicate(input: {
   sql: string;
   datasource: DatasourceProfile;
@@ -148,11 +169,11 @@ export function enforcePartitionPredicate(input: {
   if (!SQL_DATASOURCE_KINDS.has(input.datasource.kind) || isSchemaMetadataQuery(input.sql)) {
     return [];
   }
+  const isScanAllowed = input.allowPartitionScan === true || process.env.TAPROOT_ALLOW_PARTITION_SCAN === '1';
   if (input.schemaContext.catalog === undefined || parseExecutedStatements(input.sql) === undefined) {
-    return [PARTITION_GATE_SKIPPED];
+    return gateSkipped(input.sql, input.datasource, isScanAllowed);
   }
   const predicateColumns = collectPredicateColumns(input.sql);
-  const isScanAllowed = input.allowPartitionScan === true || process.env.TAPROOT_ALLOW_PARTITION_SCAN === '1';
   const warnings = Object.entries(input.schemaContext.tables)
     .map(([table, { partition }]) =>
       partition === undefined ? undefined : checkPartitionedTable({ table, partition, predicateColumns, isScanAllowed }),

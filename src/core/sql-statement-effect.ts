@@ -1,5 +1,8 @@
 import { EXPLAIN_KEYWORDS } from './sql-keywords.js';
-import { explainAnalyzeTarget, hasSecondStatement, isExplainAnalyze, maskCommentsAndLiterals, parseExecutedStatements } from './sql-parser.js';
+import { SqlWrites } from '../types/datasource.js';
+import type { DatasourceProfile } from '../types/datasource.js';
+import { isRecord } from './json-shapes.js';
+import { explainAnalyzeTarget, hasExecutableComment, hasSecondStatement, isExplainAnalyze, maskCommentsAndLiterals, parseExecutedStatements } from './sql-parser.js';
 
 type StatementEffect = 'read' | 'mutate';
 
@@ -9,6 +12,8 @@ const LEADING_KEYWORD_RE = /^[\s(]*(?<keyword>[a-z]+)/iu;
 const READ_KEYWORDS = new Set(['select', 'with', 'show', ...EXPLAIN_KEYWORDS]);
 const SIDE_EFFECT_RE = /\binto\b|:=|\b(?:get_lock|release_lock|release_all_locks|nextval|setval)\b|\bnext\s+value\s+for\b/iu;
 const DATA_CHANGE_RE = /\b(?:insert|update|delete|replace)\b/iu;
+const DATA_WRITE_TYPES = new Set(['insert', 'replace', 'update', 'delete']);
+const ROW_SCOPED_WRITE_TYPES = new Set(['update', 'delete']);
 
 function leadingKeyword(maskedSql: string): string {
   return LEADING_KEYWORD_RE.exec(maskedSql)?.groups?.keyword?.toLowerCase() ?? '';
@@ -56,4 +61,39 @@ export function classifyCommand(command: string): StatementEffect {
 
 export function isMultiStatementRead(sql: string): boolean {
   return READ_KEYWORDS.has(leadingKeyword(maskCommentsAndLiterals(sql))) && hasSecondStatement(sql);
+}
+
+function statementType(statement: unknown): string {
+  return isRecord(statement) && typeof statement.type === 'string' ? statement.type : '';
+}
+
+function hasWhereClause(statement: unknown): boolean {
+  return isRecord(statement) && statement.where !== null && statement.where !== undefined;
+}
+
+function onlyStatement(sql: string): unknown {
+  const statements = parseExecutedStatements(sql);
+  return statements?.length === 1 ? statements[0] : undefined;
+}
+
+function dataWriteRefusal(statement: unknown, datasourceName: string): string | undefined {
+  const type = statementType(statement);
+  if (!DATA_WRITE_TYPES.has(type)) {
+    return `datasource '${datasourceName}' takes INSERT, UPDATE, DELETE and REPLACE writes. Re-add it with --sql-writes any to run other statements.`;
+  }
+  if (ROW_SCOPED_WRITE_TYPES.has(type) && !hasWhereClause(statement)) {
+    return `add a WHERE clause: datasource '${datasourceName}' refuses ${type.toUpperCase()} without one. Re-add it with --sql-writes any to allow it.`;
+  }
+  return undefined;
+}
+
+export function writeRefusal(sql: string, datasource: DatasourceProfile): string | undefined {
+  if (hasExecutableComment(sql)) {
+    return 'drop the executable comment (/*! */) from the write: the server runs it and TapRoot cannot check it.';
+  }
+  const statement = onlyStatement(sql);
+  if (statementType(statement) === '') {
+    return 'TapRoot runs a write only as one statement it can parse.';
+  }
+  return datasource.policy.sqlWrites === SqlWrites.Any ? undefined : dataWriteRefusal(statement, datasource.name);
 }

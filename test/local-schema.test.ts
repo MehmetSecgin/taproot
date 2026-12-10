@@ -45,7 +45,7 @@ describe('taproot schema', () => {
       tags: [],
       connection: { host: '127.0.0.1', port: 1 },
       credentialRef: 'qa:cache',
-      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
       updatedAt: new Date().toISOString(),
     });
     const env = { TAPROOT_STATE_ROOT: stateRoot, TAPROOT_MASTER_KEY: 'test-master-key' };

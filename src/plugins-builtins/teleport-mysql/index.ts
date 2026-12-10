@@ -7,7 +7,7 @@ import { closeAllTeleportMysqlProxies, closeTeleportMysqlSessionProxies } from '
 export const teleportMysqlPlugin: TapRootPlugin = {
   manifest: {
     name: 'teleport-mysql',
-    capabilities: ['doctor', 'executeRead'],
+    capabilities: ['doctor', 'executeRead', 'executeMutate'],
   },
 
   doctor: checkTeleportMysql,

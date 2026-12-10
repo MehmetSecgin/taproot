@@ -21,7 +21,7 @@ function setupStateRoot(): string {
         connection: { target: 'orders-tidb', database: 'orders' },
         credentialRef: 'prod:orders',
         connectors: [],
-        policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+        policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
         resolverHints: { dbUser: 'reader' },
         updatedAt: new Date().toISOString(),
       },

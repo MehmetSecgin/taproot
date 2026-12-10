@@ -10,7 +10,7 @@ type ServerConnection = {
   stream: { on: (event: 'close', listener: () => void) => void };
   on: (event: string, listener: (sql: string) => unknown) => void;
   serverHandshake: (args: Record<string, unknown>) => void;
-  writeOk: () => void;
+  writeOk: (ok?: OkPacket) => void;
   writeError: (error: { code: number; message: string }) => void;
   writeColumns: (columns: unknown[]) => void;
   writeTextRow: (row: unknown[]) => void;
@@ -36,6 +36,11 @@ type MysqlColumnDefinition = {
   columnType: number;
   flags: number;
   decimals: number;
+};
+
+export type OkPacket = {
+  affectedRows: number;
+  insertId: number;
 };
 
 type ServedRow = {
@@ -174,6 +179,35 @@ export async function startFakeMysqlServer(
         client.writeColumns(columns);
         client.writeTextRow(row);
         client.writeEof();
+      });
+    });
+  }, false);
+}
+
+export type ServerAnswer = { ok: OkPacket } | { error: FakeMysqlError } | 'none';
+
+export async function startRecordingMysqlServer(answer: (sql: string) => ServerAnswer, sessions: string[][]): Promise<FakeMysqlServer> {
+  return acceptClients((client) => {
+    const received: string[] = [];
+    sessions.push(received);
+    client.on('stmt_prepare', (sql: string) => {
+      received.push(sql);
+      reply(client, () => {
+        client.writeOk();
+      });
+    });
+    client.on('query', (sql: string) => {
+      received.push(sql);
+      const answered = answer(sql);
+      if (answered === 'none') {
+        return;
+      }
+      reply(client, () => {
+        if ('ok' in answered) {
+          client.writeOk(answered.ok);
+        } else {
+          client.writeError({ code: answered.error.errno, message: answered.error.message });
+        }
       });
     });
   }, false);

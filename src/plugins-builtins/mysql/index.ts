@@ -40,7 +40,7 @@ async function probeConnection(input: Parameters<NonNullable<TapRootPlugin['doct
 export const mysqlPlugin: TapRootPlugin = {
   manifest: {
     name: 'mysql',
-    capabilities: ['doctor', 'executeRead'],
+    capabilities: ['doctor', 'executeRead', 'executeMutate'],
   },
 
   doctor: probeConnection,

@@ -31,7 +31,7 @@ export function profilesDatasource(kind: string, connection: DatasourceProfile['
     kind,
     connection,
     credentialRef: 'qa-profiles',
-    policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+    policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
     updatedAt: new Date().toISOString(),
   };
 }

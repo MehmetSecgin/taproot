@@ -100,7 +100,7 @@ describe('daemon deterministic resolution', () => {
           tags: [],
           connection: { host: '127.0.0.1', port: 1, database: 'slow' },
           credentialRef: 'qa:slow',
-          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
           updatedAt: new Date().toISOString(),
         },
       ]),

@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { enforceMutationPolicy, enforceServerTimeLimit } from '../src/core/query-policy.js';
 import { readOnlyPolicy } from '../src/core/read-only-policy.js';
 import { classifySql } from '../src/core/sql-statement-effect.js';
+import type { DatasourceProfile } from '../src/types/datasource.js';
+
+const writableMysql: DatasourceProfile = {
+  name: 'd',
+  kind: 'mysql',
+  connection: {},
+  credentialRef: 'r',
+  policy: { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'], sqlWrites: 'data' },
+  updatedAt: '',
+};
+
+const anyWriteMysql: DatasourceProfile = { ...writableMysql, policy: { ...writableMysql.policy, sqlWrites: 'any' } };
 
 describe('sql safety classification', () => {
   it('classifies mutate vs read', () => {
@@ -83,7 +95,7 @@ describe('sql safety classification', () => {
           kind: 'redis',
           connection: {},
           credentialRef: 'r',
-          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
           updatedAt: '',
         },
       });
@@ -100,7 +112,7 @@ describe('sql safety classification', () => {
           kind: 'mysql',
           connection: {},
           credentialRef: 'r',
-          policy: { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'] },
+          policy: { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'], sqlWrites: 'data' },
           updatedAt: '',
         },
       });
@@ -121,7 +133,7 @@ describe('sql safety classification', () => {
           kind: 'mysql',
           connection: {},
           credentialRef: 'r',
-          policy: { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'] },
+          policy: { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'], sqlWrites: 'data' },
           updatedAt: '',
         },
       });
@@ -138,28 +150,83 @@ describe('sql safety classification', () => {
           kind: 'mysql',
           connection: {},
           credentialRef: 'r',
-          policy: { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'] },
+          policy: { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'], sqlWrites: 'data' },
           updatedAt: '',
         },
       });
     }).toThrow(/allow-mutate/u);
   });
 
-  it('lets a stored procedure body with semicolons through with --allow-mutate', () => {
+  it('refuses a stored procedure body it cannot parse, not as several statements', () => {
     expect(() => {
-      enforceMutationPolicy({
-        sql: 'CREATE PROCEDURE p() BEGIN SELECT 1; SELECT 2; END',
-        allowMutate: true,
-        datasource: {
-          name: 'd',
-          kind: 'mysql',
-          connection: {},
-          credentialRef: 'r',
-          policy: { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'] },
-          updatedAt: '',
-        },
-      });
+      enforceMutationPolicy({ sql: 'CREATE PROCEDURE p() BEGIN SELECT 1; SELECT 2; END', allowMutate: true, datasource: anyWriteMysql });
+    }).toThrow('BAD_INPUT: TapRoot runs a write only as one statement it can parse.');
+  });
+
+  it.each([
+    "INSERT INTO sample_table (id, note) VALUES (1, 'a')",
+    "REPLACE INTO sample_table (id, note) VALUES (1, 'a')",
+    'UPDATE sample_table SET handicap = 1.5 WHERE id = 3',
+    'UPDATE sample_table s JOIN other o ON o.id = s.other_id SET s.note = o.note WHERE o.id = 1',
+    'DELETE FROM sample_table WHERE id = 3',
+    'EXPLAIN ANALYZE UPDATE sample_table SET note = NULL WHERE id = 3',
+  ])('lets the data write %s through with both opt-ins', (sql) => {
+    expect(() => {
+      enforceMutationPolicy({ sql, allowMutate: true, datasource: writableMysql });
     }).not.toThrow();
+  });
+
+  it.each([
+    'DROP TABLE sample_table',
+    'TRUNCATE TABLE sample_table',
+    'ALTER TABLE sample_table ADD COLUMN note TEXT',
+    'SET GLOBAL max_connections = 1',
+    'CALL refresh_totals()',
+    "SELECT * FROM sample_table INTO OUTFILE '/tmp/rows'",
+  ])('refuses %s on a datasource that takes data writes only', (sql) => {
+    expect(() => {
+      enforceMutationPolicy({ sql, allowMutate: true, datasource: writableMysql });
+    }).toThrow("BAD_INPUT: datasource 'd' takes INSERT, UPDATE, DELETE and REPLACE writes. Re-add it with --sql-writes any to run other statements.");
+  });
+
+  it.each([
+    'DROP TABLE sample_table',
+    'TRUNCATE TABLE sample_table',
+    'CREATE INDEX idx ON sample_table (note)',
+    'UPDATE sample_table SET note = NULL',
+    'DELETE FROM sample_table',
+  ])('lets %s through on a datasource that takes any write', (sql) => {
+    expect(() => {
+      enforceMutationPolicy({ sql, allowMutate: true, datasource: anyWriteMysql });
+    }).not.toThrow();
+  });
+
+  it.each(['KILL 1', 'DELETE FROM a; DELETE FROM b'])('refuses %s, which is not one statement TapRoot can parse, even on a datasource that takes any write', (sql) => {
+    expect(() => {
+      enforceMutationPolicy({ sql, allowMutate: true, datasource: anyWriteMysql });
+    }).toThrow('BAD_INPUT: TapRoot runs a write only as one statement it can parse.');
+  });
+
+  it.each([
+    ['UPDATE sample_table SET note = NULL', 'UPDATE'],
+    ['UPDATE sample_table SET note = NULL LIMIT 10', 'UPDATE'],
+    ['DELETE FROM sample_table', 'DELETE'],
+  ])('refuses %s without a WHERE clause', (sql, verb) => {
+    expect(() => {
+      enforceMutationPolicy({ sql, allowMutate: true, datasource: writableMysql });
+    }).toThrow(`BAD_INPUT: add a WHERE clause: datasource 'd' refuses ${verb} without one. Re-add it with --sql-writes any to allow it.`);
+  });
+
+  it('refuses a write that hides SQL in an executable comment', () => {
+    expect(() => {
+      enforceMutationPolicy({ sql: 'UPDATE sample_table SET note = NULL WHERE id = 3 /*!, flag = 1 */', allowMutate: true, datasource: writableMysql });
+    }).toThrow(/^BAD_INPUT: drop the executable comment/u);
+  });
+
+  it('names the datasource and the fix when its policy disallows writes', () => {
+    expect(() => {
+      enforceMutationPolicy({ sql: 'UPDATE x SET a = 1 WHERE id = 1', allowMutate: true, datasource: { ...writableMysql, policy: readOnlyPolicy() } });
+    }).toThrow("Datasource 'd' policy disallows mutate queries. Writes need the profile re-added with 'taproot datasource add ... --allow-mutate'.");
   });
 
   it('blocks mutate when datasource policy disallows', () => {
@@ -172,7 +239,7 @@ describe('sql safety classification', () => {
           kind: 'mysql',
           connection: {},
           credentialRef: 'r',
-          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+          policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
           updatedAt: '',
         },
       });

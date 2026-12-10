@@ -11,7 +11,7 @@ function profile(overrides: { database?: string; kind?: string } = {}): Datasour
     kind,
     connection: { database },
     credentialRef: 'qa',
-    policy: { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'] },
+    policy: { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'], sqlWrites: 'data' },
     updatedAt: '',
   };
 }

@@ -28,7 +28,7 @@ function datasource(kind: DatasourceKind = 'mysql'): DatasourceProfile {
     kind,
     connection: {},
     credentialRef: 'orders',
-    policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+    policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
     updatedAt: '',
   };
 }
@@ -146,6 +146,25 @@ describe('partition predicate gate', () => {
     const sql = '/* audit */ EXPLAIN ANALYZE SELECT id FROM order_items WHERE customer_id = 1';
     const schemaContext = buildSchemaContext(sql, { datasource: 'orders', fetchedAt: new Date().toISOString(), tables });
     expect(() => enforcePartitionPredicate({ datasource: mysql, sql, schemaContext })).toThrow(/MISSING_PARTITION_PREDICATE/u);
+  });
+
+  it.each([
+    'UPDATE order_items SET region_id = 2 WHERE customer_id = 1',
+    'UPDATE order_items oi JOIN customers c ON c.id = oi.customer_id SET oi.region_id = 2 WHERE c.id = 1',
+    'DELETE FROM order_items WHERE customer_id = 1',
+  ])('throws for the write %s without the partition predicate', (sql) => {
+    const { tables } = context({ kind: 'RANGE', expr: 'order_date', key: 'order_date', keys: ['order_date'] });
+    const schemaContext = buildSchemaContext(sql, { datasource: 'orders', fetchedAt: new Date().toISOString(), tables });
+    expect(() => enforcePartitionPredicate({ datasource: mysql, sql, schemaContext })).toThrow(/MISSING_PARTITION_PREDICATE/u);
+  });
+
+  it.each([
+    "UPDATE order_items SET region_id = 2 WHERE customer_id = 1 AND order_date = '2026-05-01'",
+    "UPDATE order_items oi JOIN customers c ON c.id = oi.customer_id SET oi.region_id = 2 WHERE oi.order_date = '2026-05-01'",
+  ])('passes the write %s with the partition predicate', (sql) => {
+    const { tables } = context({ kind: 'RANGE', expr: 'order_date', key: 'order_date', keys: ['order_date'] });
+    const schemaContext = buildSchemaContext(sql, { datasource: 'orders', fetchedAt: new Date().toISOString(), tables });
+    expect(enforcePartitionPredicate({ datasource: mysql, sql, schemaContext })).toStrictEqual([]);
   });
 
   it('matches an upper-case WHERE column to a lower-case partition key', () => {

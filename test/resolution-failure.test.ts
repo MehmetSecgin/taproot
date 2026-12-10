@@ -12,7 +12,7 @@ function profile(name: string, { env, service, namespace }: { env: string; servi
     tags: [],
     connection: { host: '127.0.0.1', port: 1, database: service },
     credentialRef: 'x',
-    policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+    policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
     updatedAt: '2026-01-01T00:00:00.000Z',
   };
 }

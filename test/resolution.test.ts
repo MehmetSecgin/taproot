@@ -20,7 +20,7 @@ describe('datasource resolution', () => {
       tags: [],
       connection: {},
       credentialRef: 'x',
-      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
       updatedAt: '2026-03-01T00:00:00.000Z',
     });
     store.save({
@@ -31,7 +31,7 @@ describe('datasource resolution', () => {
       tags: [],
       connection: {},
       credentialRef: 'y',
-      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
       updatedAt: '2026-03-02T00:00:00.000Z',
     });
 
@@ -54,7 +54,7 @@ describe('datasource resolution', () => {
       tags: [],
       connection: {},
       credentialRef: 'qa',
-      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
       updatedAt: '2026-03-01T00:00:00.000Z',
     });
     store.save({
@@ -66,7 +66,7 @@ describe('datasource resolution', () => {
       tags: [],
       connection: {},
       credentialRef: 'qa',
-      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
       updatedAt: '2026-03-02T00:00:00.000Z',
     });
 
@@ -86,7 +86,7 @@ describe('datasource resolution', () => {
       tags: [],
       connection: {},
       credentialRef: 'qa',
-      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
       updatedAt: '2026-03-01T00:00:00.000Z',
       confidence: 0.8,
     }]));
@@ -109,7 +109,7 @@ describe('datasource resolution', () => {
       tags: [],
       connection: {},
       credentialRef: 'qa',
-      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
       updatedAt: '2026-03-01T00:00:00.000Z',
     };
     store.save({ ...base, name: 'qa-svc-grpc', kind: 'grpc' });
@@ -129,7 +129,7 @@ describe('datasource resolution', () => {
       tags: [],
       connection: {},
       credentialRef: 'qa',
-      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] },
+      policy: { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'], sqlWrites: 'data' },
       updatedAt: '2026-03-01T00:00:00.000Z',
     };
     store.save({ ...base, name: 'qa-svc-grpc', kind: 'grpc' });
