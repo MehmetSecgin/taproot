@@ -130,16 +130,28 @@ describe('datasource CRUD', () => {
     expect(outputDataRecord(out.stdout)).toMatchObject({ policy: { allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'] } });
   });
 
-  it('datasource add refuses --allow-mutate on a teleport-mysql profile', () => {
+  it('datasource add saves --allow-mutate on a teleport-mysql profile', () => {
+    // arrange
+    const { env } = setupEmptyState();
+    runCli(['datasource', 'add', '--name', 'stg-svc', '--kind', 'teleport-mysql', '--env', 'stg', '--target', 'stg-db', '--database', 'svc', '--allow-mutate'], env);
+
+    // act
+    const out = runCli(['datasource', 'show', 'stg-svc'], env);
+
+    // assert
+    expect(outputDataRecord(out.stdout)).toMatchObject({ policy: { allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'] } });
+  });
+
+  it('datasource add refuses --allow-mutate on a grpc profile', () => {
     // arrange
     const { env } = setupEmptyState();
 
     // act
-    const out = runCli(['datasource', 'add', '--name', 'stg-svc', '--kind', 'teleport-mysql', '--env', 'stg', '--target', 'stg-db', '--database', 'svc', '--allow-mutate'], env);
+    const out = runCli(['datasource', 'add', '--name', 'qa-grpc', '--kind', 'grpc', '--env', 'qa', '--host', '127.0.0.1', '--port', '50051', '--allow-mutate'], env);
 
     // assert
     expect(out.status).toBe(2);
-    expect(outputError(out.stdout).message).toBe("BAD_INPUT: --allow-mutate has no effect on kind 'teleport-mysql': TapRoot runs no writes through it. Drop the flag.");
+    expect(outputError(out.stdout).message).toBe("BAD_INPUT: --allow-mutate has no effect on kind 'grpc': TapRoot runs no writes through it. Drop the flag.");
   });
 
   it('datasource add without --env or --credential-ref is BAD_INPUT', () => {

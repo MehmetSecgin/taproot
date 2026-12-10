@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { queryCapability } from '../src/core/query-plugin-selection.js';
+import { queryCapability, selectPlugin } from '../src/core/query-plugin-selection.js';
+import { enforceMutationPolicy } from '../src/core/query-policy.js';
 import type { DatasourcePolicy, DatasourceProfile } from '../src/types/datasource.js';
+import { useDefaultQueryState } from './helpers/execute-query-state.js';
+import { fakePlugin } from './helpers/fake-plugin.js';
+import { contextWith } from './helpers/query-state.js';
 
 const WRITABLE: DatasourcePolicy = { allowRead: true, allowMutate: true, allowedCapabilities: ['executeRead', 'executeMutate'] };
 const READ_ONLY: DatasourcePolicy = { allowRead: true, allowMutate: false, allowedCapabilities: ['executeRead'] };
@@ -21,5 +25,23 @@ describe('query capability', () => {
     { kind: 'redis', policy: WRITABLE, query: 'GET profile:1', allowMutate: false, expected: 'executeRead' },
   ] as const)('gives $kind the capability $expected for $query with allowMutate $allowMutate', ({ kind, policy, query, allowMutate, expected }) => {
     expect(queryCapability(datasource(kind, policy), query, allowMutate)).toBe(expected);
+  });
+});
+
+describe('teleport-mysql write', () => {
+  useDefaultQueryState();
+
+  it('lets a write on a teleport-mysql datasource that allows writes past plugin selection and the guards', () => {
+    // arrange
+    const teleport = datasource('teleport-mysql', WRITABLE);
+
+    // act
+    const selection = selectPlugin(contextWith(fakePlugin({ kind: 'grpc' })), teleport, queryCapability(teleport, SQL_WRITE, true));
+
+    // assert
+    expect(selection).toMatchObject({ pluginName: 'teleport-mysql' });
+    expect(() => {
+      enforceMutationPolicy({ sql: SQL_WRITE, allowMutate: true, datasource: teleport });
+    }).not.toThrow();
   });
 });

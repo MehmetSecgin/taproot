@@ -96,14 +96,6 @@ describe('mysql writes', () => {
     expect(sessions.flat()).not.toContain(WRITE);
   });
 
-  it('refuses a write on a teleport-mysql datasource even when its profile allows writes', async () => {
-    // act
-    const { outcome } = await run({ query: WRITE, profile: { kind: 'teleport-mysql', connection: { target: 'stg-db', database: 'odds' }, policy: WRITABLE }, allowMutate: true });
-
-    // assert
-    expect(expectFailure(outcome).message).toContain("Plugin 'teleport-mysql' does not support capability executeMutate.");
-  });
-
   it.each([
     ['allows writes', WRITABLE],
     ['does not allow writes', READ_ONLY],
